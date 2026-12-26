@@ -72,6 +72,7 @@ struct Pet {
     POINT last{};
     bool drag = false;
     bool wasDrag = false;
+    bool ballTailLeft = false;
     double lastRenderTime = -10.0;
     bool orange = false;
     int size = 78;
@@ -193,6 +194,7 @@ struct Pet {
             turns = 0;
             direction = 0;
             wasDrag = false;
+            ballTailLeft = false;
         }
         if (!wasDrag && drag) {
             vx = 0.0;
@@ -240,8 +242,10 @@ struct Pet {
         last = p;
 
         double quiet = t - lastMove;
+        double dragYOff = 7.8 * s;
+        double targetY = p.y + (drag ? dragYOff : 0.0);
         double ax = p.x - x;
-        double ay = p.y - y;
+        double ay = targetY - y;
         double dist = std::hypot(ax, ay);
         double desired = angle;
         if (dist > 6.0 * s) desired = std::atan2(ax, ay / 0.55);
@@ -256,9 +260,9 @@ struct Pet {
         double turnRate = drag ? 28.0 : 14.0;
         angle = wrapAngle(angle + std::clamp(wrapAngle(desired - angle), -turnRate * dt, turnRate * dt));
 
-        double gap = (drag ? 50.0 : 36.0) * s;
+        double gap = (drag ? 62.0 : 36.0) * s;
         double tx = p.x - gap * std::sin(angle);
-        double ty = p.y + (drag ? 6.0 * s : 0.0) - gap * (drag ? 0.375 : 0.42) * std::cos(angle);
+        double ty = targetY - gap * (drag ? 0.375 : 0.42) * std::cos(angle);
         tx = std::clamp(tx, area.left + 32.0 * s, area.right - 32.0 * s);
         ty = std::clamp(ty, area.top + 80.0 * s, area.bottom - 12.0 * s);
 
@@ -333,11 +337,14 @@ struct Pet {
         if (drag) {
             // Anchor yarn ball tightly to cat's front paw contact point
             ballX = x + gap * std::sin(angle);
-            ballY = y + 9.8 * s + gap * 0.375 * std::cos(angle);
+            ballY = y + 8.0 * s + gap * 0.375 * std::cos(angle);
+            if (std::sin(angle) > 0.15) ballTailLeft = true;
+            else if (std::sin(angle) < -0.15) ballTailLeft = false;
             double spinDir = (vx < -1.0) ? -1.0 : 1.0;
             spin = std::fmod(spin + spinDir * std::hypot(vx, vy / kSinElev) * dt / (kTau * 17.0 * s), 1.0);
             if (spin < 0.0) spin += 1.0;
-            int yarnId = frameIndex(cc::ball, 0.0, spin);
+            cc::Clip yarnClip = ballTailLeft ? cc::ballLeft : cc::ball;
+            int yarnId = frameIndex(yarnClip, 0.0, spin);
             yarn.hide();
             cat.showComposite(atlas, id, s * 0.5, x, y, yarnId, s * 0.5, ballX, ballY, baseAlpha);
             hz = activeHz;
@@ -345,13 +352,16 @@ struct Pet {
             cat.show(atlas, id, s * 0.5, x, y, baseAlpha);
             if (t - released < 0.9) {
                 stepReleasedYarn(dt, s);
+                if (vx > 15.0) ballTailLeft = true;
+                else if (vx < -15.0) ballTailLeft = false;
                 double spinDir = (vx < -1.0) ? -1.0 : 1.0;
                 spin = std::fmod(spin + spinDir * std::hypot(vx, vy / kSinElev) * dt / (kTau * 17.0 * s), 1.0);
                 if (spin < 0.0) spin += 1.0;
                 double fade = std::clamp((0.9 - (t - released)) / 0.5, 0.0, 1.0);
                 int alpha = static_cast<int>(std::lround(baseAlpha * fade));
                 if (alpha > 0) {
-                    yarn.show(atlas, frameIndex(cc::ball, 0.0, spin), s * 0.5, ballX, ballY, alpha);
+                    cc::Clip yarnClip = ballTailLeft ? cc::ballLeft : cc::ball;
+                    yarn.show(atlas, frameIndex(yarnClip, 0.0, spin), s * 0.5, ballX, ballY, alpha);
                 } else {
                     yarn.hide();
                 }
@@ -628,12 +638,14 @@ struct App {
         auto sleepStats = pet.atlas.inspect(cc::black_sleep.first, s * 0.5);
         auto pushStats = pet.atlas.inspect(cc::black_pushWalk.first + 4, s * 0.5);
         auto yarnStats = pet.atlas.inspect(cc::ball.first, s * 0.5);
+        auto yarnLeftStats = pet.atlas.inspect(cc::ballLeft.first, s * 0.5);
 
         if (blackStats.visiblePixels < 100 || blackStats.visiblePixels > 90000) return fail("black_idle pixel count invalid");
         if (orangeStats.visiblePixels < 100 || orangeStats.visiblePixels > 90000) return fail("orange_pawLeft pixel count invalid");
         if (sleepStats.visiblePixels < 100) return fail("black_sleep pixel count invalid");
         if (pushStats.visiblePixels < 100) return fail("black_pushWalk pixel count invalid");
         if (yarnStats.visiblePixels < 50) return fail("ball pixel count invalid");
+        if (yarnLeftStats.visiblePixels < 50) return fail("ballLeft pixel count invalid");
 
         // Display layered window and verify click-through
         if (!pet.cat.show(pet.atlas, cc::black_idle.first, s * 0.5, pt.x, pt.y))
@@ -678,7 +690,7 @@ struct App {
 
         if (!opacityPopup.hwnd()) return fail("opacityPopup window creation failed");
         if (!pet.cat.showComposite(pet.atlas, cc::black_pushWalk.first + 4, s * 0.5, pt.x, pt.y,
-                                   cc::ball.first, s * 0.5, pt.x + 50.0 * s, pt.y + 9.8 * s, 200))
+                                   cc::ballLeft.first, s * 0.5, pt.x + 62.0 * s, pt.y + 8.0 * s, 200))
             return fail("UpdateLayeredWindow composite drag failed");
         if (!pet.cat.show(pet.atlas, cc::black_idle.first, s * 0.5, pt.x, pt.y, 128))
             return fail("UpdateLayeredWindow semi-transparent failed for cat");

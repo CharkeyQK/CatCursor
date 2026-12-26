@@ -51,31 +51,29 @@ function clip(name, dirs, count, draw) {
 
 function makePushWalkPose(t) {
     const pose = CatClips.clips.walk.pose(t);
-    const sq = CatClips.stretchAt(t, 18.0);
+    const sq = CatClips.stretchAt(t, 24.65);
     for (const [part, w] of [['pelvis', 0.85], ['chest', 0.9], ['head', 0.9], ['earL', 1], ['earR', 1], ['tail', 0.9]]) {
         for (const k in pose[part]) {
             pose[part][k] = pose[part][k] + (sq[part][k] - pose[part][k]) * w;
         }
     }
-    pose.pelvis.z -= 5;
-    pose.pelvis.y -= 1.5;
-    pose.chest.z += 5;
-    pose.chest.y -= 2;
-    pose.head.z += 6.5;
-    pose.head.y -= 3;
-    pose.legFL = { x: 6.2, y: 17, z: 50, curl: 0 };
-    pose.legFR = { x: -6.2, y: 17, z: 50, curl: 0 };
-    pose.legBL.z = pose.legBL.z * 1.25 - 8;
-    pose.legBR.z = pose.legBR.z * 1.25 - 8;
+    pose.pelvis.z -= 2;
+    pose.chest.z += 3.5;
+    pose.legFL = { x: 5.8, y: 23.5, z: 54, curl: 0 };
+    pose.legFR = { x: -5.8, y: 23.5, z: 54, curl: 0 };
+    pose.legBL.z = pose.legBL.z * 1.15 - 6;
+    pose.legBR.z = pose.legBR.z * 1.15 - 6;
     return pose;
 }
 
 function makeStretchPose(t) {
-    const pose = CatClips.stretchAt(t, 20);
-    pose.legFL.z = 46;
-    pose.legFR.z = 46;
-    pose.head.z += 3;
-    pose.pelvis.z -= 3;
+    const pose = CatClips.stretchAt(t, 24.65);
+    pose.pelvis.z -= 2;
+    pose.chest.z += 3.5;
+    pose.legFL = { x: 5.8, y: 23.5, z: 54, curl: 0 };
+    pose.legFR = { x: -5.8, y: 23.5, z: 54, curl: 0 };
+    pose.legBL.z -= 4;
+    pose.legBR.z -= 4;
     return pose;
 }
 
@@ -108,6 +106,15 @@ clip('ball', 1, 32, (_, f, n) => {
     yarn.carry(b.x + tau * b.r / n, 0, 1 / 60);
     b.x = 0;
     b.tail.forEach((p, i) => { p.x = i * 3.4; p.z = 7 * Math.sin(i * 0.62 + tau * f / n); });
+    capture(g => yarn.draw(g));
+});
+
+yarn.bounds(-500, 1000, -500, 500, 1, true);
+b.x = b.z = 0;
+clip('ballLeft', 1, 32, (_, f, n) => {
+    yarn.carry(b.x + tau * b.r / n, 0, 1 / 60);
+    b.x = 0;
+    b.tail.forEach((p, i) => { p.x = -i * 3.4; p.z = 7 * Math.sin(i * 0.62 + tau * f / n); });
     capture(g => yarn.draw(g));
 });
 
