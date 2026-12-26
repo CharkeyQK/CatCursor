@@ -1,5 +1,6 @@
 #include "graphics.h"
 #include "laser.h"
+#include "opacity_popup.h"
 #include "settings.h"
 #include "tray.h"
 
@@ -75,6 +76,7 @@ struct Pet {
     bool orange = false;
     int size = 78;
     bool ultraLowPower = false;
+    int opacity = 100;
 
     void play(cc::Clip clip, double seconds, double t) {
         action = clip;
@@ -307,7 +309,8 @@ struct Pet {
         }
 
         int id = frameIndex(clip, angle, progress) + (orange ? cc::coatOffset : 0);
-        cat.show(atlas, id, s * 0.5, x, y);
+        int baseAlpha = std::clamp(static_cast<int>(std::lround(255.0 * std::clamp(opacity, 10, 100) / 100.0)), 1, 255);
+        cat.show(atlas, id, s * 0.5, x, y, baseAlpha);
 
         if (drag || t - released < 0.9) {
             if (drag) {
@@ -323,7 +326,8 @@ struct Pet {
             double spinDir = (vx < -1.0) ? -1.0 : 1.0;
             spin = std::fmod(spin + spinDir * std::hypot(vx, vy / kSinElev) * dt / (kTau * 17.0 * s), 1.0);
             if (spin < 0.0) spin += 1.0;
-            int alpha = drag ? 255 : std::clamp(static_cast<int>(255.0 * std::min(1.0, (0.9 - (t - released)) / 0.5)), 0, 255);
+            double fade = drag ? 1.0 : std::clamp((0.9 - (t - released)) / 0.5, 0.0, 1.0);
+            int alpha = static_cast<int>(std::lround(baseAlpha * fade));
             if (alpha > 0) {
                 yarn.show(atlas, frameIndex(cc::ball, 0.0, spin), s * 0.5, ballX, ballY, alpha);
             } else {
@@ -342,6 +346,7 @@ struct App {
     Pet pet;
     cc::Laser laser;
     cc::TrayIcon tray;
+    cc::OpacityPopup opacityPopup;
     cc::AppSettings settings;
     HWND control = nullptr;
     HANDLE timer = nullptr;
@@ -359,10 +364,11 @@ struct App {
         pet.orange = settings.orange;
         pet.size = settings.size;
         pet.ultraLowPower = settings.ultraLowPower;
+        pet.opacity = std::clamp(settings.opacity, 10, 100);
     }
 
     void updateLaser() {
-        if (isTest || isBench || paused || settings.keepPointer) {
+        if (isTest || isBench || paused || settings.keepPointer || opacityPopup.isOpen()) {
             laser.set(0);
         } else {
             laser.set(pet.drag ? 2 : 1);
@@ -375,6 +381,7 @@ struct App {
         pet.drag = false;
         pet.wasDrag = false;
         if (paused) {
+            opacityPopup.hide(false);
             tray.setTooltip(L"猫猫光标 · 已暂停");
             laser.set(0);
             pet.cat.hide();
@@ -403,6 +410,28 @@ struct App {
                 break;
             case cc::CMD_SIZE_LARGE:
                 settings.size = 116;
+                break;
+            case cc::CMD_OPACITY_SLIDER: {
+                POINT pt{};
+                GetCursorPos(&pt);
+                opacityPopup.show(pt, settings.opacity);
+                updateLaser();
+                return;
+            }
+            case cc::CMD_OPACITY_100:
+                settings.opacity = 100;
+                break;
+            case cc::CMD_OPACITY_80:
+                settings.opacity = 80;
+                break;
+            case cc::CMD_OPACITY_60:
+                settings.opacity = 60;
+                break;
+            case cc::CMD_OPACITY_40:
+                settings.opacity = 40;
+                break;
+            case cc::CMD_OPACITY_20:
+                settings.opacity = 20;
                 break;
             case cc::CMD_ULTRA_LOW_POWER:
                 settings.ultraLowPower = !settings.ultraLowPower;
@@ -441,9 +470,11 @@ struct App {
 
         double t = nowSec();
         if (f & RI_MOUSE_LEFT_BUTTON_DOWN) {
-            GetCursorPos(&down);
-            held = true;
-            pet.play(cc::black_pawLeft, 0.42, t);
+            if (!opacityPopup.isOpen()) {
+                GetCursorPos(&down);
+                held = true;
+                pet.play(cc::black_pawLeft, 0.42, t);
+            }
         }
         if (f & RI_MOUSE_LEFT_BUTTON_UP) {
             held = false;
@@ -486,6 +517,20 @@ struct App {
                 self->handleCommand(LOWORD(wp));
                 return 0;
             }
+            if (msg == cc::WM_OPACITY_PREVIEW) {
+                self->settings.opacity = std::clamp(static_cast<int>(wp), 10, 100);
+                self->applySettingsToPet();
+                self->dirty = true;
+                return 0;
+            }
+            if (msg == cc::WM_OPACITY_COMMIT) {
+                self->settings.opacity = std::clamp(static_cast<int>(wp), 10, 100);
+                self->applySettingsToPet();
+                cc::saveSettings(self->settings);
+                self->dirty = true;
+                if (lp != 0) self->updateLaser();
+                return 0;
+            }
             if (msg == self->taskbarMsg && !self->isTest && !self->isBench) {
                 self->tray.readd();
                 return 0;
@@ -521,6 +566,7 @@ struct App {
         pet.cat.hwnd = makeWin(overlay);
         pet.yarn.hwnd = makeWin(overlay);
         if (!control || !pet.cat.hwnd || !pet.yarn.hwnd) return false;
+        if (!opacityPopup.init(instance, control)) return false;
 
         timer = CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
         if (!timer) timer = CreateWaitableTimerW(nullptr, FALSE, nullptr);
@@ -607,11 +653,15 @@ struct App {
             return fail("yarn long-distance roll too short");
         }
 
+        if (!opacityPopup.hwnd()) return fail("opacityPopup window creation failed");
+        if (!pet.cat.show(pet.atlas, cc::black_idle.first, s * 0.5, pt.x, pt.y, 128))
+            return fail("UpdateLayeredWindow semi-transparent failed for cat");
+
         PROCESS_MEMORY_COUNTERS pmc{};
         GetProcessMemoryInfo(GetCurrentProcess(), &pmc, sizeof(pmc));
         if (log) {
             fprintf(log,
-                    "PASS black_px=%d orange_px=%d sleep_px=%d push_px=%d yarn_px=%d dpi=%.2f ws_mb=%.2f private_mb=%.2f click_through_ok=1 bounce_ok=1 roll_px=%.0f\n",
+                    "PASS black_px=%d orange_px=%d sleep_px=%d push_px=%d yarn_px=%d dpi=%.2f ws_mb=%.2f private_mb=%.2f click_through_ok=1 bounce_ok=1 roll_px=%.0f opacity_ok=1\n",
                     blackStats.visiblePixels, orangeStats.visiblePixels, sleepStats.visiblePixels,
                     pushStats.visiblePixels, yarnStats.visiblePixels, pet.dpi,
                     pmc.WorkingSetSize / (1024.0 * 1024.0), pmc.PagefileUsage / (1024.0 * 1024.0), rollPx);
@@ -745,6 +795,7 @@ struct App {
     }
 
     ~App() {
+        opacityPopup.destroy();
         laser.set(0);
         tray.remove();
         if (timer) CloseHandle(timer);

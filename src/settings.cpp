@@ -1,6 +1,7 @@
 #include "settings.h"
 #include <windows.h>
 #include <shlobj.h>
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -102,6 +103,9 @@ AppSettings loadSettings() {
             s.ultraLowPower = (std::strcmp(line, "1") == 0);
         } else if (idx == 3) {
             s.keepPointer = (std::strcmp(line, "1") == 0);
+        } else if (idx == 4) {
+            int op = std::atoi(line);
+            if (op >= 10 && op <= 100) s.opacity = op;
         }
         ++idx;
     }
@@ -113,11 +117,12 @@ void saveSettings(const AppSettings& s) {
     std::wstring path = getDataFolder() + L"\\preferences.txt";
     FILE* f = _wfopen(path.c_str(), L"w");
     if (!f) return;
-    fprintf(f, "%s\n%d\n%d\n%d\n",
+    fprintf(f, "%s\n%d\n%d\n%d\n%d\n",
             s.orange ? "orange" : "black",
             s.size,
             s.ultraLowPower ? 1 : 0,
-            s.keepPointer ? 1 : 0);
+            s.keepPointer ? 1 : 0,
+            std::clamp(s.opacity, 10, 100));
     fclose(f);
 }
 
