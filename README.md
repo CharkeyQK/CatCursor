@@ -10,6 +10,8 @@
 
 本分支为基于上游 [SpaceX-Vision/CatCursor](https://github.com/SpaceX-Vision/CatCursor) v1.2.0 离线烘焙思路重写的 Windows 原生版，采用 **C++20 + 纯 Win32 + WIC + `UpdateLayeredWindow` + `WM_INPUT`**，零 .NET、WPF、WebView2 及 D3D11/Direct2D 依赖，使用 **Zig 0.17+** 即可完成编译，无需安装 Visual Studio 2022。
 
+> **平台说明**：本分支仅支持 Windows 10 2004 及更新版本 / Windows 11（x64），不支持 macOS。如需使用 macOS 版，请切换至 `main` 分支或前往 [SpaceX-Vision/CatCursor](https://github.com/SpaceX-Vision/CatCursor)。
+
 ## 功能与互动
 
 | 操作 | 效果 |
