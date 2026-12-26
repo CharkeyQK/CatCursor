@@ -49,19 +49,36 @@ function clip(name, dirs, count, draw) {
     for (let d = 0; d < dirs; d++) for (let f = 0; f < count; f++) draw(tau * d / dirs, f, count);
 }
 
+function makePushWalkPose(t) {
+    const pose = CatClips.clips.walk.pose(t);
+    const sq = CatClips.stretchAt(t, 24.65);
+    for (const [part, w] of [['pelvis', 0.85], ['chest', 0.9], ['head', 0.9], ['earL', 1], ['earR', 1], ['tail', 0.9]]) {
+        for (const k in pose[part]) {
+            pose[part][k] = pose[part][k] + (sq[part][k] - pose[part][k]) * w;
+        }
+    }
+    pose.legBL.z -= 5;
+    pose.legBR.z -= 5;
+    pose.legFL = Object.assign({}, sq.legFL);
+    pose.legFR = Object.assign({}, sq.legFR);
+    return pose;
+}
+
 for (const coat of ['black', 'orange']) {
     if (coat === 'orange') header.push('constexpr int coatOffset = ' + frames.length + ';');
     for (const [key, dirs, count] of [
-        ['walk', 16, 24], ['run', 16, 20], ['idle', 16, 6], ['stretch', 16, 8],
+        ['walk', 16, 24], ['run', 16, 20], ['idle', 16, 6], ['stretch', 16, 8], ['pushWalk', 16, 16],
         ['pawLeft', 8, 15], ['pawRight', 8, 15], ['pawBoth', 8, 18],
         ['sit', 1, 18], ['lieDown', 1, 40], ['sleep', 1, 36], ['wake', 1, 26],
         ['roll', 1, 26], ['spinFall', 1, 74], ['purr360', 1, 56]
     ]) {
-        const c = CatClips.clips[key];
+        const c = key === 'pushWalk' ? { loop: true } : CatClips.clips[key];
         clip(coat + '_' + key, dirs, count, (angle, f, n) => {
             const yaw = dirs === 1 ? -Math.PI / 4 : angle;
             const t = f / (c.loop ? n : n - 1);
-            const pose = key === 'stretch' ? CatClips.stretchAt(t, 24) : c.pose(t, yaw);
+            const pose = key === 'pushWalk'
+                ? makePushWalkPose(t)
+                : (key === 'stretch' ? CatClips.stretchAt(t, 24) : c.pose(t, yaw));
             pose.root.yaw += yaw;
             if (key === 'sleep') pose.fx.phase = t;
             capture(g => CatRig.draw(g, pose, { coat }));

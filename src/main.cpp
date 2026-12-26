@@ -170,9 +170,9 @@ struct Pet {
         if (quiet > 0.35 && !drag) desired = -kPi / 4.0;
         angle = wrapAngle(angle + std::clamp(wrapAngle(desired - angle), -14.0 * dt, 14.0 * dt));
 
-        double gap = (drag ? 48.0 : 36.0) * s;
+        double gap = (drag ? 40.0 : 36.0) * s;
         double tx = p.x - gap * std::sin(angle);
-        double ty = p.y - gap * 0.42 * std::cos(angle);
+        double ty = p.y + (drag ? 10.0 * s : 0.0) - gap * (drag ? 0.375 : 0.42) * std::cos(angle);
         tx = std::clamp(tx, area.left + 32.0 * s, area.right - 32.0 * s);
         ty = std::clamp(ty, area.top + 80.0 * s, area.bottom - 12.0 * s);
 
@@ -188,8 +188,14 @@ struct Pet {
         double hz = activeHz;
 
         if (drag) {
-            clip = cc::black_stretch;
-            progress = std::fmod(t / 2.8, 1.0);
+            if (speed > 2.0) {
+                clip = cc::black_pushWalk;
+                phase = std::fmod(phase + dt * std::clamp(speed / 28.0, 1.1, 2.8), 1.0);
+                progress = phase;
+            } else {
+                clip = cc::black_stretch;
+                progress = std::fmod(t / 2.8, 1.0);
+            }
         } else if (t - actionTime < duration) {
             clip = action;
             progress = (t - actionTime) / duration;
@@ -224,7 +230,7 @@ struct Pet {
                 vx = std::clamp(0.65 * vx + 0.35 * dx / dt, -1100.0 * s, 1100.0 * s);
                 vy = std::clamp(0.65 * vy + 0.35 * dy / dt, -1100.0 * s, 1100.0 * s);
                 ballX = p.x;
-                ballY = p.y + 16.0 * s;
+                ballY = p.y + 15.8 * s;
             } else {
                 vx *= std::exp(-5.0 * dt);
                 vy *= std::exp(-5.0 * dt);
@@ -460,11 +466,13 @@ struct App {
         auto blackStats = pet.atlas.inspect(cc::black_idle.first, s * 0.5);
         auto orangeStats = pet.atlas.inspect(cc::orange_pawLeft.first, s * 0.5);
         auto sleepStats = pet.atlas.inspect(cc::black_sleep.first, s * 0.5);
+        auto pushStats = pet.atlas.inspect(cc::black_pushWalk.first + 4, s * 0.5);
         auto yarnStats = pet.atlas.inspect(cc::ball.first, s * 0.5);
 
         if (blackStats.visiblePixels < 100 || blackStats.visiblePixels > 90000) return fail("black_idle pixel count invalid");
         if (orangeStats.visiblePixels < 100 || orangeStats.visiblePixels > 90000) return fail("orange_pawLeft pixel count invalid");
         if (sleepStats.visiblePixels < 100) return fail("black_sleep pixel count invalid");
+        if (pushStats.visiblePixels < 100) return fail("black_pushWalk pixel count invalid");
         if (yarnStats.visiblePixels < 50) return fail("ball pixel count invalid");
 
         // Display layered window and verify click-through
@@ -489,9 +497,9 @@ struct App {
         GetProcessMemoryInfo(GetCurrentProcess(), &pmc, sizeof(pmc));
         if (log) {
             fprintf(log,
-                    "PASS black_px=%d orange_px=%d sleep_px=%d yarn_px=%d dpi=%.2f ws_mb=%.2f private_mb=%.2f click_through_ok=1\n",
+                    "PASS black_px=%d orange_px=%d sleep_px=%d push_px=%d yarn_px=%d dpi=%.2f ws_mb=%.2f private_mb=%.2f click_through_ok=1\n",
                     blackStats.visiblePixels, orangeStats.visiblePixels, sleepStats.visiblePixels,
-                    yarnStats.visiblePixels, pet.dpi,
+                    pushStats.visiblePixels, yarnStats.visiblePixels, pet.dpi,
                     pmc.WorkingSetSize / (1024.0 * 1024.0), pmc.PagefileUsage / (1024.0 * 1024.0));
             fclose(log);
         }
