@@ -39,7 +39,7 @@ void TrayIcon::setTooltip(const wchar_t* text) {
     nid_.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
 }
 
-void TrayIcon::showMenu(const AppSettings& s, bool paused) {
+void TrayIcon::showMenu(const AppSettings& s, bool paused, bool autoStart) {
     HMENU menu = CreatePopupMenu();
     if (!menu) return;
 
@@ -56,6 +56,7 @@ void TrayIcon::showMenu(const AppSettings& s, bool paused) {
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     addItem(CMD_ULTRA_LOW_POWER, L"省电模式（30 帧上限）", s.ultraLowPower);
     addItem(CMD_KEEP_POINTER, L"始终保留系统指针", s.keepPointer);
+    addItem(CMD_AUTO_START, L"开机自动启动", autoStart);
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(menu, MF_STRING, CMD_TOGGLE_PAUSE, paused ? L"恢复猫猫光标" : L"暂停并恢复系统指针");
     AppendMenuW(menu, MF_STRING, CMD_EXIT, L"退出");

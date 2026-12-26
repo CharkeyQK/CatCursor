@@ -15,6 +15,7 @@ enum TrayCmd : UINT {
     CMD_SIZE_LARGE = 1013,
     CMD_ULTRA_LOW_POWER = 1021,
     CMD_KEEP_POINTER = 1022,
+    CMD_AUTO_START = 1023,
     CMD_TOGGLE_PAUSE = 1031,
     CMD_EXIT = 1099
 };
@@ -23,7 +24,7 @@ class TrayIcon {
 public:
     bool init(HWND owner, HICON icon);
     void remove();
-    void showMenu(const AppSettings& settings, bool paused);
+    void showMenu(const AppSettings& settings, bool paused, bool autoStart);
     void setTooltip(const wchar_t* text);
     void readd();
 

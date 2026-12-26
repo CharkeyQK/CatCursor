@@ -13,5 +13,7 @@ struct AppSettings {
 std::wstring getDataFolder();
 AppSettings loadSettings();
 void saveSettings(const AppSettings& s);
+bool isAutoStartEnabled();
+bool setAutoStart(bool enable);
 
 } // namespace cc

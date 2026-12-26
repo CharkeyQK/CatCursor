@@ -314,6 +314,9 @@ struct App {
                 settings.keepPointer = !settings.keepPointer;
                 updateLaser();
                 break;
+            case cc::CMD_AUTO_START:
+                cc::setAutoStart(!cc::isAutoStartEnabled());
+                return;
             case cc::CMD_TOGGLE_PAUSE:
                 togglePause();
                 return;
@@ -378,7 +381,7 @@ struct App {
                 self->dirty = true;
             }
             if (msg == cc::WM_TRAY_CALLBACK) {
-                if (lp == WM_RBUTTONUP || lp == WM_CONTEXTMENU) self->tray.showMenu(self->settings, self->paused);
+                if (lp == WM_RBUTTONUP || lp == WM_CONTEXTMENU) self->tray.showMenu(self->settings, self->paused, cc::isAutoStartEnabled());
                 else if (lp == WM_LBUTTONDBLCLK) self->togglePause();
                 return 0;
             }

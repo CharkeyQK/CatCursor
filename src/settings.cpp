@@ -4,8 +4,74 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <cwchar>
 
 namespace cc {
+namespace {
+
+constexpr const wchar_t* kRunSubKey = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
+constexpr const wchar_t* kStartupApprovedSubKey = L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run";
+constexpr const wchar_t* kAutoStartValue = L"CatCursorNative";
+
+std::wstring quotedExePath() {
+    wchar_t exe[MAX_PATH]{};
+    DWORD n = GetModuleFileNameW(nullptr, exe, MAX_PATH);
+    if (n == 0 || n >= MAX_PATH) return L"";
+    return std::wstring(L"\"") + exe + L"\"";
+}
+
+} // namespace
+
+bool isAutoStartEnabled() {
+    std::wstring expected = quotedExePath();
+    if (expected.empty()) return false;
+    HKEY key = nullptr;
+    if (RegOpenKeyExW(HKEY_CURRENT_USER, kRunSubKey, 0, KEY_QUERY_VALUE, &key) != ERROR_SUCCESS) {
+        return false;
+    }
+    wchar_t buf[MAX_PATH + 16]{};
+    DWORD type = 0;
+    DWORD size = sizeof(buf);
+    LONG res = RegQueryValueExW(key, kAutoStartValue, nullptr, &type,
+                                reinterpret_cast<LPBYTE>(buf), &size);
+    RegCloseKey(key);
+    if (res != ERROR_SUCCESS || type != REG_SZ) return false;
+    buf[_countof(buf) - 1] = L'\0';
+    return _wcsicmp(buf, expected.c_str()) == 0;
+}
+
+bool setAutoStart(bool enable) {
+    HKEY key = nullptr;
+    if (enable) {
+        std::wstring cmd = quotedExePath();
+        if (cmd.empty()) return false;
+        if (RegCreateKeyExW(HKEY_CURRENT_USER, kRunSubKey, 0, nullptr, 0,
+                            KEY_SET_VALUE, nullptr, &key, nullptr) != ERROR_SUCCESS) {
+            return false;
+        }
+        DWORD bytes = static_cast<DWORD>((cmd.size() + 1) * sizeof(wchar_t));
+        LONG res = RegSetValueExW(key, kAutoStartValue, 0, REG_SZ,
+                                  reinterpret_cast<const BYTE*>(cmd.c_str()), bytes);
+        RegCloseKey(key);
+        if (res != ERROR_SUCCESS) return false;
+
+        // Clear any stale disabled override left by Task Manager.
+        HKEY approved = nullptr;
+        if (RegOpenKeyExW(HKEY_CURRENT_USER, kStartupApprovedSubKey, 0,
+                          KEY_SET_VALUE, &approved) == ERROR_SUCCESS) {
+            RegDeleteValueW(approved, kAutoStartValue);
+            RegCloseKey(approved);
+        }
+        return true;
+    }
+
+    if (RegOpenKeyExW(HKEY_CURRENT_USER, kRunSubKey, 0, KEY_SET_VALUE, &key) != ERROR_SUCCESS) {
+        return true;
+    }
+    LONG res = RegDeleteValueW(key, kAutoStartValue);
+    RegCloseKey(key);
+    return res == ERROR_SUCCESS || res == ERROR_FILE_NOT_FOUND;
+}
 
 std::wstring getDataFolder() {
     wchar_t base[MAX_PATH]{};

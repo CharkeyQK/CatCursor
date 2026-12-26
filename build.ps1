@@ -79,6 +79,7 @@ $libs = @(
     '-lole32',
     '-lshcore',
     '-lwindowscodecs',
+    '-ladvapi32',
     '-luuid'
 )
 
