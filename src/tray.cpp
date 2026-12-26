@@ -47,8 +47,9 @@ void TrayIcon::showMenu(const AppSettings& s, bool paused, bool autoStart) {
         AppendMenuW(menu, MF_STRING | (checked ? MF_CHECKED : MF_UNCHECKED), id, label);
     };
 
-    addItem(CMD_BLACK, L"黑猫", !s.orange);
-    addItem(CMD_ORANGE, L"橘猫", s.orange);
+    addItem(CMD_BLACK, L"黑猫", s.skin == Skin::Black);
+    addItem(CMD_ORANGE, L"橘猫", s.skin == Skin::Orange);
+    addItem(CMD_PANDA, L"大熊猫", s.skin == Skin::Panda);
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     addItem(CMD_SIZE_SMALL, L"小", s.size == 55);
     addItem(CMD_SIZE_MED, L"中", s.size == 78);

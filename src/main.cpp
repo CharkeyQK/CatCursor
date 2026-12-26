@@ -37,6 +37,65 @@ double wrapAngle(double a) {
     return std::remainder(a, kTau);
 }
 
+struct SkinClips {
+    cc::Clip walk, run, idle, stretch, pushWalk;
+    cc::Clip pawLeft, pawRight, pawBoth;
+    cc::Clip sit, lieDown, sleep, wake;
+    cc::Clip roll, spinFall, purr360;
+    cc::Clip propRight, propLeft;
+};
+
+constexpr SkinClips kSkins[3]{
+    {
+        cc::black_walk, cc::black_run, cc::black_idle, cc::black_stretch, cc::black_pushWalk,
+        cc::black_pawLeft, cc::black_pawRight, cc::black_pawBoth,
+        cc::black_sit, cc::black_lieDown, cc::black_sleep, cc::black_wake,
+        cc::black_roll, cc::black_spinFall, cc::black_purr360,
+        cc::ball, cc::ballLeft
+    },
+    {
+        cc::orange_walk, cc::orange_run, cc::orange_idle, cc::orange_stretch, cc::orange_pushWalk,
+        cc::orange_pawLeft, cc::orange_pawRight, cc::orange_pawBoth,
+        cc::orange_sit, cc::orange_lieDown, cc::orange_sleep, cc::orange_wake,
+        cc::orange_roll, cc::orange_spinFall, cc::orange_purr360,
+        cc::ball, cc::ballLeft
+    },
+    {
+        cc::panda_walk, cc::panda_run, cc::panda_idle, cc::panda_stretch, cc::panda_pushWalk,
+        cc::panda_pawLeft, cc::panda_pawRight, cc::panda_pawBoth,
+        cc::panda_sit, cc::panda_lieDown, cc::panda_sleep, cc::panda_wake,
+        cc::panda_roll, cc::panda_spinFall, cc::panda_purr360,
+        cc::bambooBall, cc::bambooBallLeft
+    }
+};
+
+enum class ActionKind : int {
+    None = 0,
+    PawLeft,
+    PawRight,
+    PawBoth,
+    Roll,
+    SpinFall,
+    Purr360
+};
+
+const SkinClips& clipsFor(cc::Skin s) {
+    int idx = std::clamp(static_cast<int>(s), 0, 2);
+    return kSkins[idx];
+}
+
+cc::Clip actionClip(const SkinClips& sc, ActionKind kind) {
+    switch (kind) {
+        case ActionKind::PawLeft: return sc.pawLeft;
+        case ActionKind::PawRight: return sc.pawRight;
+        case ActionKind::PawBoth: return sc.pawBoth;
+        case ActionKind::Roll: return sc.roll;
+        case ActionKind::SpinFall: return sc.spinFall;
+        case ActionKind::Purr360: return sc.purr360;
+        default: return sc.idle;
+    }
+}
+
 struct Pet {
     cc::Atlas atlas;
     cc::Layer cat;
@@ -67,20 +126,20 @@ struct Pet {
     int direction = 0;
     int turns = 0;
 
-    cc::Clip action{};
+    ActionKind actionKind = ActionKind::None;
     double duration = 0.0;
     POINT last{};
     bool drag = false;
     bool wasDrag = false;
     bool ballTailLeft = false;
     double lastRenderTime = -10.0;
-    bool orange = false;
+    cc::Skin skin = cc::Skin::Black;
     int size = 78;
     bool ultraLowPower = false;
     int opacity = 100;
 
-    void play(cc::Clip clip, double seconds, double t) {
-        action = clip;
+    void play(ActionKind kind, double seconds, double t) {
+        actionKind = kind;
         duration = seconds;
         actionTime = t;
         lastMove = t;
@@ -228,11 +287,11 @@ struct Pet {
                     double avgSpeed = strokeDistSum / (elapsed * dpi);
                     if (t - actionTime > 2.0) {
                         if (turns >= 6 && gap < 0.19 && avgSpeed >= 700.0) {
-                            play(cc::black_spinFall, 2.2, t);
+                            play(ActionKind::SpinFall, 2.2, t);
                             turns = 0;
                         } else if (turns >= 5 && elapsed >= 0.55 && elapsed <= 2.6 &&
                                    avgSpeed >= 80.0 && avgSpeed < 700.0) {
-                            play(cc::black_purr360, 2.2, t);
+                            play(ActionKind::Purr360, 2.2, t);
                             turns = 0;
                         }
                     }
@@ -302,52 +361,75 @@ struct Pet {
         }
         if (speed < 0.3) { x = tx; y = ty; }
 
+        const SkinClips& sc = clipsFor(skin);
+        const bool isPanda = (skin == cc::Skin::Panda);
         double activeHz = ultraLowPower ? std::min(30.0, monitorHz) : monitorHz;
-        cc::Clip clip = cc::black_idle;
+        cc::Clip clip = sc.idle;
         double progress = std::fmod(t / 4.0, 1.0);
         double hz = activeHz;
 
         if (drag) {
             double dragSpeed = std::max(speed, std::hypot(vx, vy) / (s * 22.0));
             if (dragSpeed > 2.0) {
-                clip = cc::black_pushWalk;
+                clip = sc.pushWalk;
                 phase = std::fmod(phase + dt * std::clamp(dragSpeed / 28.0, 1.1, 2.8), 1.0);
                 progress = phase;
             } else {
-                clip = cc::black_stretch;
+                clip = sc.stretch;
                 progress = std::fmod(t / 2.8, 1.0);
             }
         } else if (t - actionTime < duration) {
-            clip = action;
+            clip = actionClip(sc, actionKind);
             progress = (t - actionTime) / duration;
         } else if (t - wakeTime < 0.32 && speed < 45.0) {
-            clip = cc::black_wake;
+            clip = sc.wake;
             progress = (t - wakeTime) / 0.32;
+        } else if (isPanda) {
+            // Laid-back Chengdu panda schedule: munch bamboo (1.0..5.0s) -> lieDown (5.0..7.2s) -> sleep (>=7.2s)
+            if (quiet >= 7.2) {
+                clip = sc.sleep;
+                progress = std::fmod((quiet - 7.2) / 3.6, 1.0);
+                hz = ultraLowPower ? 8.0 : 10.0;
+            } else if (quiet >= 5.0) {
+                clip = sc.lieDown;
+                progress = (quiet - 5.0) / 2.2;
+                hz = ultraLowPower ? 15.0 : 20.0;
+            } else if (quiet >= 1.0) {
+                clip = sc.sit;
+                progress = std::fmod((quiet - 1.0) / 2.6, 1.0);
+                hz = ultraLowPower ? 10.0 : 14.0;
+            } else if (speed > 2.5) {
+                clip = speed > 22.0 ? sc.run : sc.walk;
+                phase = std::fmod(phase + dt * (speed > 22.0 ? 2.1 : 1.25), 1.0);
+                progress = phase;
+            } else if (quiet > 0.85) {
+                hz = ultraLowPower ? 12.0 : 15.0;
+            }
         } else if (quiet >= 4.4) {
-            clip = cc::black_sleep;
+            clip = sc.sleep;
             progress = std::fmod((quiet - 4.4) / 3.6, 1.0);
             hz = ultraLowPower ? 8.0 : 10.0;
         } else if (quiet >= 2.3) {
-            clip = cc::black_lieDown;
+            clip = sc.lieDown;
             progress = (quiet - 2.3) / 2.1;
             hz = ultraLowPower ? 15.0 : 20.0;
         } else if (quiet >= 1.1) {
-            clip = cc::black_sit;
+            clip = sc.sit;
             progress = (quiet - 1.1) / 4.0;
             hz = ultraLowPower ? 10.0 : 12.0;
         } else if (speed > 2.5) {
-            clip = speed > 20.0 ? cc::black_run : cc::black_walk;
+            clip = speed > 20.0 ? sc.run : sc.walk;
             phase = std::fmod(phase + dt * (speed > 20.0 ? 2.27 : 1.39), 1.0);
             progress = phase;
         } else if (quiet > 0.85) {
             hz = ultraLowPower ? 12.0 : 15.0;
         }
 
-        int id = frameIndex(clip, angle, progress) + (orange ? cc::coatOffset : 0);
+        int id = frameIndex(clip, angle, progress);
         int baseAlpha = std::clamp(static_cast<int>(std::lround(255.0 * std::clamp(opacity, 10, 100) / 100.0)), 1, 255);
 
         if (drag) {
-            // Anchor yarn ball tightly to cat's front paw contact point
+            // Anchor prop tightly to front paw contact point
             ballX = x + gap * std::sin(angle);
             ballY = y + 8.0 * s + gap * 0.375 * std::cos(angle);
             if (std::sin(angle) > 0.15) ballTailLeft = true;
@@ -355,10 +437,10 @@ struct Pet {
             double spinDir = (vx < -1.0) ? -1.0 : 1.0;
             spin = std::fmod(spin + spinDir * std::hypot(vx, vy / kSinElev) * dt / (kTau * 17.0 * s), 1.0);
             if (spin < 0.0) spin += 1.0;
-            cc::Clip yarnClip = ballTailLeft ? cc::ballLeft : cc::ball;
-            int yarnId = frameIndex(yarnClip, 0.0, spin);
+            cc::Clip propClip = ballTailLeft ? sc.propLeft : sc.propRight;
+            int propId = frameIndex(propClip, 0.0, spin);
             yarn.hide();
-            cat.showComposite(atlas, id, s * 0.5, x, y, yarnId, s * 0.5, ballX, ballY, baseAlpha);
+            cat.showComposite(atlas, id, s * 0.5, x, y, propId, s * 0.5, ballX, ballY, baseAlpha);
             hz = activeHz;
         } else {
             cat.show(atlas, id, s * 0.5, x, y, baseAlpha);
@@ -372,8 +454,8 @@ struct Pet {
                 double fade = std::clamp((0.9 - (t - released)) / 0.5, 0.0, 1.0);
                 int alpha = static_cast<int>(std::lround(baseAlpha * fade));
                 if (alpha > 0) {
-                    cc::Clip yarnClip = ballTailLeft ? cc::ballLeft : cc::ball;
-                    yarn.show(atlas, frameIndex(yarnClip, 0.0, spin), s * 0.5, ballX, ballY, alpha);
+                    cc::Clip propClip = ballTailLeft ? sc.propLeft : sc.propRight;
+                    yarn.show(atlas, frameIndex(propClip, 0.0, spin), s * 0.5, ballX, ballY, alpha);
                 } else {
                     yarn.hide();
                 }
@@ -406,7 +488,7 @@ struct App {
     POINT down{};
 
     void applySettingsToPet() {
-        pet.orange = settings.orange;
+        pet.skin = settings.skin;
         pet.size = settings.size;
         pet.ultraLowPower = settings.ultraLowPower;
         pet.opacity = std::clamp(settings.opacity, 10, 100);
@@ -416,7 +498,7 @@ struct App {
         if (isTest || isBench || paused || settings.keepPointer || opacityPopup.isOpen()) {
             laser.set(0);
         } else {
-            laser.set(pet.drag ? 2 : 1);
+            laser.set(pet.drag ? 2 : (pet.skin == cc::Skin::Panda ? 3 : 1));
         }
     }
 
@@ -442,10 +524,13 @@ struct App {
     void handleCommand(UINT cmd) {
         switch (cmd) {
             case cc::CMD_BLACK:
-                settings.orange = false;
+                settings.skin = cc::Skin::Black;
                 break;
             case cc::CMD_ORANGE:
-                settings.orange = true;
+                settings.skin = cc::Skin::Orange;
+                break;
+            case cc::CMD_PANDA:
+                settings.skin = cc::Skin::Panda;
                 break;
             case cc::CMD_SIZE_SMALL:
                 settings.size = 55;
@@ -498,6 +583,7 @@ struct App {
                 return;
         }
         applySettingsToPet();
+        updateLaser();
         cc::saveSettings(settings);
         dirty = true;
     }
@@ -518,7 +604,7 @@ struct App {
             if (!opacityPopup.isOpen()) {
                 GetCursorPos(&down);
                 held = true;
-                pet.play(cc::black_pawLeft, 0.42, t);
+                pet.play(ActionKind::PawLeft, 0.42, t);
             }
         }
         if (f & RI_MOUSE_LEFT_BUTTON_UP) {
@@ -527,14 +613,14 @@ struct App {
             updateLaser();
         }
         if (f & RI_MOUSE_RIGHT_BUTTON_DOWN) {
-            pet.play(cc::black_pawRight, 0.42, t);
+            pet.play(ActionKind::PawRight, 0.42, t);
         }
         if (f & RI_MOUSE_MIDDLE_BUTTON_DOWN) {
-            pet.play(cc::black_pawBoth, 0.52, t);
+            pet.play(ActionKind::PawBoth, 0.52, t);
         }
         if (f & (RI_MOUSE_WHEEL | RI_MOUSE_HWHEEL)) {
-            if (pet.action.first != cc::black_roll.first || t - pet.actionTime >= 0.64) {
-                pet.play(cc::black_roll, 0.64, t);
+            if (pet.actionKind != ActionKind::Roll || t - pet.actionTime >= 0.64) {
+                pet.play(ActionKind::Roll, 0.64, t);
             }
         }
     }
@@ -651,6 +737,11 @@ struct App {
         auto pushStats = pet.atlas.inspect(cc::black_pushWalk.first + 4, s * 0.5);
         auto yarnStats = pet.atlas.inspect(cc::ball.first, s * 0.5);
         auto yarnLeftStats = pet.atlas.inspect(cc::ballLeft.first, s * 0.5);
+        auto pandaIdleStats = pet.atlas.inspect(cc::panda_idle.first, s * 0.5);
+        auto pandaSitStats = pet.atlas.inspect(cc::panda_sit.first, s * 0.5);
+        auto pandaPushStats = pet.atlas.inspect(cc::panda_pushWalk.first + 4, s * 0.5);
+        auto bambooStats = pet.atlas.inspect(cc::bambooBall.first, s * 0.5);
+        auto bambooLeftStats = pet.atlas.inspect(cc::bambooBallLeft.first, s * 0.5);
 
         if (blackStats.visiblePixels < 100 || blackStats.visiblePixels > 90000) return fail("black_idle pixel count invalid");
         if (orangeStats.visiblePixels < 100 || orangeStats.visiblePixels > 90000) return fail("orange_pawLeft pixel count invalid");
@@ -658,6 +749,10 @@ struct App {
         if (pushStats.visiblePixels < 100) return fail("black_pushWalk pixel count invalid");
         if (yarnStats.visiblePixels < 50) return fail("ball pixel count invalid");
         if (yarnLeftStats.visiblePixels < 50) return fail("ballLeft pixel count invalid");
+        if (pandaIdleStats.visiblePixels < 100 || pandaSitStats.visiblePixels < 100 || pandaPushStats.visiblePixels < 100)
+            return fail("panda pixel count invalid");
+        if (bambooStats.visiblePixels < 50 || bambooLeftStats.visiblePixels < 50)
+            return fail("bambooBall pixel count invalid");
 
         // Display layered window and verify click-through
         if (!pet.cat.show(pet.atlas, cc::black_idle.first, s * 0.5, pt.x, pt.y))
@@ -704,6 +799,9 @@ struct App {
         if (!pet.cat.showComposite(pet.atlas, cc::black_pushWalk.first + 4, s * 0.5, pt.x, pt.y,
                                    cc::ballLeft.first, s * 0.5, pt.x + 62.0 * s, pt.y + 8.0 * s, 200))
             return fail("UpdateLayeredWindow composite drag failed");
+        if (!pet.cat.showComposite(pet.atlas, cc::panda_pushWalk.first + 4, s * 0.5, pt.x, pt.y,
+                                   cc::bambooBallLeft.first, s * 0.5, pt.x + 62.0 * s, pt.y + 8.0 * s, 200))
+            return fail("UpdateLayeredWindow panda composite drag failed");
         if (!pet.cat.show(pet.atlas, cc::black_idle.first, s * 0.5, pt.x, pt.y, 128))
             return fail("UpdateLayeredWindow semi-transparent failed for cat");
 
@@ -731,9 +829,11 @@ struct App {
         GetProcessMemoryInfo(GetCurrentProcess(), &pmc, sizeof(pmc));
         if (log) {
             fprintf(log,
-                    "PASS black_px=%d orange_px=%d sleep_px=%d push_px=%d yarn_px=%d dpi=%.2f ws_mb=%.2f private_mb=%.2f click_through_ok=1 bounce_ok=1 roll_px=%.0f opacity_ok=1 comp_ok=1 turn_ok=1 hz=%.0f\n",
+                    "PASS black_px=%d orange_px=%d sleep_px=%d push_px=%d yarn_px=%d panda_px=%d panda_sit_px=%d bamboo_px=%d dpi=%.2f ws_mb=%.2f private_mb=%.2f click_through_ok=1 bounce_ok=1 roll_px=%.0f opacity_ok=1 comp_ok=1 turn_ok=1 panda_ok=1 hz=%.0f\n",
                     blackStats.visiblePixels, orangeStats.visiblePixels, sleepStats.visiblePixels,
-                    pushStats.visiblePixels, yarnStats.visiblePixels, pet.dpi,
+                    pushStats.visiblePixels, yarnStats.visiblePixels,
+                    pandaIdleStats.visiblePixels, pandaSitStats.visiblePixels, bambooStats.visiblePixels,
+                    pet.dpi,
                     pmc.WorkingSetSize / (1024.0 * 1024.0), pmc.PagefileUsage / (1024.0 * 1024.0), rollPx, pet.monitorHz);
             fclose(log);
         }
@@ -757,8 +857,8 @@ struct App {
             };
             pet.drag = (u >= 1.5 && u < 3.0);
             if (u >= 3.0 && pet.released < 0.0) pet.released = t;
-            pet.orange = (u >= 3.5);
-            if (u >= 4.0 && pet.actionTime < 0.0) pet.play(cc::black_roll, 0.64, t);
+            pet.skin = (u >= 3.5) ? cc::Skin::Orange : cc::Skin::Black;
+            if (u >= 4.0 && pet.actionTime < 0.0) pet.play(ActionKind::Roll, 0.64, t);
 
             double dt = std::clamp(t - last, 0.001, 0.1);
             double period = pet.render(p, t, dt);

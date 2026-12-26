@@ -95,7 +95,9 @@ AppSettings loadSettings() {
         size_t len = std::strlen(line);
         while (len > 0 && (line[len - 1] == '\r' || line[len - 1] == '\n')) line[--len] = '\0';
         if (idx == 0) {
-            s.orange = (std::strcmp(line, "orange") == 0);
+            if (std::strcmp(line, "orange") == 0) s.skin = Skin::Orange;
+            else if (std::strcmp(line, "panda") == 0) s.skin = Skin::Panda;
+            else s.skin = Skin::Black;
         } else if (idx == 1) {
             int sz = std::atoi(line);
             if (sz == 55 || sz == 78 || sz == 116) s.size = sz;
@@ -117,8 +119,9 @@ void saveSettings(const AppSettings& s) {
     std::wstring path = getDataFolder() + L"\\preferences.txt";
     FILE* f = _wfopen(path.c_str(), L"w");
     if (!f) return;
+    const char* skinName = (s.skin == Skin::Orange) ? "orange" : ((s.skin == Skin::Panda) ? "panda" : "black");
     fprintf(f, "%s\n%d\n%d\n%d\n%d\n",
-            s.orange ? "orange" : "black",
+            skinName,
             s.size,
             s.ultraLowPower ? 1 : 0,
             s.keepPointer ? 1 : 0,

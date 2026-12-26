@@ -10,6 +10,7 @@ constexpr UINT WM_TRAY_CALLBACK = WM_APP + 10;
 enum TrayCmd : UINT {
     CMD_BLACK = 1001,
     CMD_ORANGE = 1002,
+    CMD_PANDA = 1003,
     CMD_SIZE_SMALL = 1011,
     CMD_SIZE_MED = 1012,
     CMD_SIZE_LARGE = 1013,

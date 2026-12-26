@@ -3,10 +3,16 @@
 
 namespace cc {
 
+enum class Skin : int {
+    Black = 0,
+    Orange = 1,
+    Panda = 2
+};
+
 struct AppSettings {
-    bool orange = false;        // false = black, true = orange
+    Skin skin = Skin::Black;
     int size = 78;              // 55, 78, 116
-    bool ultraLowPower = false; // false = 60 FPS max, true = 30 FPS max
+    bool ultraLowPower = false; // false = monitor Hz max, true = 30 FPS max
     bool keepPointer = false;   // true = never replace system cursor
     int opacity = 100;          // 10..100
 };

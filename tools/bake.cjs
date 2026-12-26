@@ -9,7 +9,9 @@ const outDir = path.resolve(process.argv[3] || './build');
 fs.mkdirSync(outDir, { recursive: true });
 
 require(path.join(resDir, 'cat.js'));
+require(path.join(resDir, 'panda.js'));
 const yarn = Function(fs.readFileSync(path.join(resDir, 'yarn.js'), 'utf8') + ';return createYarn()')();
+const bambooBall = createBambooBall();
 
 const table = [], frames = [], header = [];
 const scale = 2, origin = 300, tau = 2 * Math.PI;
@@ -77,21 +79,25 @@ function makeStretchPose(t) {
     return pose;
 }
 
-for (const coat of ['black', 'orange']) {
+for (const coat of ['black', 'orange', 'panda']) {
     if (coat === 'orange') header.push('constexpr int coatOffset = ' + frames.length + ';');
+    const isPanda = (coat === 'panda');
     for (const [key, dirs, count] of [
         ['walk', 16, 24], ['run', 16, 20], ['idle', 16, 6], ['stretch', 16, 8], ['pushWalk', 16, 16],
         ['pawLeft', 8, 15], ['pawRight', 8, 15], ['pawBoth', 8, 18],
-        ['sit', 1, 18], ['lieDown', 1, 40], ['sleep', 1, 36], ['wake', 1, 26],
+        ['sit', 1, isPanda ? 32 : 18], ['lieDown', 1, 40], ['sleep', 1, 36], ['wake', 1, 26],
         ['roll', 1, 26], ['spinFall', 1, 74], ['purr360', 1, 56]
     ]) {
-        const c = key === 'pushWalk' ? { loop: true } : CatClips.clips[key];
+        const pandaClip = isPanda && PandaClips[key] ? PandaClips[key] : null;
+        const c = pandaClip ? pandaClip : (key === 'pushWalk' ? { loop: true } : CatClips.clips[key]);
         clip(coat + '_' + key, dirs, count, (angle, f, n) => {
             const yaw = dirs === 1 ? -Math.PI / 4 : angle;
             const t = f / (c.loop ? n : n - 1);
-            const pose = key === 'pushWalk'
-                ? makePushWalkPose(t)
-                : (key === 'stretch' ? makeStretchPose(t) : c.pose(t, yaw));
+            const pose = pandaClip
+                ? pandaClip.pose(t)
+                : (key === 'pushWalk'
+                    ? makePushWalkPose(t)
+                    : (key === 'stretch' ? makeStretchPose(t) : c.pose(t, yaw)));
             pose.root.yaw += yaw;
             if (key === 'sleep') pose.fx.phase = t;
             capture(g => CatRig.draw(g, pose, { coat }));
@@ -116,6 +122,25 @@ clip('ballLeft', 1, 32, (_, f, n) => {
     b.x = 0;
     b.tail.forEach((p, i) => { p.x = -i * 3.4; p.z = 7 * Math.sin(i * 0.62 + tau * f / n); });
     capture(g => yarn.draw(g));
+});
+
+bambooBall.bounds(-500, 1000, -500, 500, 1, true);
+const bb = bambooBall.b;
+bb.x = bb.z = 0;
+clip('bambooBall', 1, 32, (_, f, n) => {
+    bambooBall.carry(bb.x + tau * bb.r / n, 0);
+    bb.x = 0;
+    bb.tail.forEach((p, i) => { p.x = i * 4.5; p.z = 7 * Math.sin(i * 0.62 + tau * f / n); });
+    capture(g => bambooBall.draw(g, 1));
+});
+
+bambooBall.bounds(-500, 1000, -500, 500, 1, true);
+bb.x = bb.z = 0;
+clip('bambooBallLeft', 1, 32, (_, f, n) => {
+    bambooBall.carry(bb.x + tau * bb.r / n, 0);
+    bb.x = 0;
+    bb.tail.forEach((p, i) => { p.x = -i * 4.5; p.z = 7 * Math.sin(i * 0.62 + tau * f / n); });
+    capture(g => bambooBall.draw(g, -1));
 });
 
 let offset = table.length * 24;
