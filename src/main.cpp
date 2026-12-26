@@ -24,6 +24,7 @@ namespace {
 
 constexpr double kPi = 3.14159265358979323846;
 constexpr double kTau = 2.0 * kPi;
+constexpr double kSinElev = 0.37460659341591203; // sin(22 deg), matching CatRig.ELEVATION
 
 double nowSec() {
     using namespace std::chrono;
@@ -69,6 +70,8 @@ struct Pet {
     double duration = 0.0;
     POINT last{};
     bool drag = false;
+    bool wasDrag = false;
+    double lastRenderTime = -10.0;
     bool orange = false;
     int size = 78;
     bool ultraLowPower = false;
@@ -83,9 +86,65 @@ struct Pet {
 
     void drop(double t) {
         if (!drag) return;
+        double s = dpi * size / 100.0;
+        POINT p = last;
+        GetCursorPos(&p);
+        if (lastRenderTime > 0.0) {
+            double dt = std::clamp(t - lastRenderTime, 0.004, 0.1);
+            double dx = p.x - last.x;
+            double dy = p.y - last.y;
+            if (dx != 0.0 || dy != 0.0) {
+                double u = 1.0 - std::exp(-dt / 0.06);
+                double invDt = 1.0 / std::max(dt, 0.004);
+                vx += (dx * invDt - vx) * u;
+                vy += (dy * invDt - vy) * u;
+                ballX = p.x;
+                ballY = p.y + 15.8 * s;
+                last = p;
+            }
+        }
+        double vz = vy / kSinElev;
+        double speed = std::hypot(vx, vz);
+        double minSpeed = 60.0 * dpi;
+        double maxSpeed = 1100.0 * dpi;
+        if (speed < minSpeed) {
+            vx = 0.0;
+            vy = 0.0;
+        } else if (speed > maxSpeed) {
+            double factor = maxSpeed / speed;
+            vx *= factor;
+            vy *= factor;
+        }
         drag = false;
+        wasDrag = false;
         released = t;
         lastMove = t;
+    }
+
+    void stepReleasedYarn(double dt, double s) {
+        double r = 17.0 * s;
+        double k = r + 8.0 * dpi;
+        double x0 = area.left + k;
+        double x1 = std::max(x0, area.right - k - r * 0.4);
+        double y0 = area.top + k * 1.2;
+        double y1 = std::max(y0, area.bottom - r * 0.6);
+
+        double vz = vy / kSinElev;
+        double spd = std::hypot(vx, vz);
+        if (spd > 0.0) {
+            double nextSpd = std::max(0.0, spd * std::exp(-1.05 * dt) - 46.0 * dpi * dt);
+            double scaleV = nextSpd / spd;
+            vx *= scaleV;
+            vy *= scaleV;
+            ballX += vx * dt;
+            ballY += vy * dt;
+            if (ballX < x0 && vx < 0.0) { ballX = x0; vx = std::fabs(vx) * 0.72; }
+            if (ballX > x1 && vx > 0.0) { ballX = x1; vx = -std::fabs(vx) * 0.72; }
+            if (ballY < y0 && vy < 0.0) { ballY = y0; vy = std::fabs(vy) * 0.72; }
+            if (ballY > y1 && vy > 0.0) { ballY = y1; vy = -std::fabs(vy) * 0.72; }
+        }
+        ballX = std::clamp(ballX, x0, x1);
+        ballY = std::clamp(ballY, y0, y1);
     }
 
     static int frameIndex(cc::Clip c, double yaw, double progress) {
@@ -132,7 +191,15 @@ struct Pet {
             vx = vy = 0.0;
             turns = 0;
             direction = 0;
+            wasDrag = false;
         }
+        if (!wasDrag && drag) {
+            vx = 0.0;
+            vy = 0.0;
+            ballX = p.x;
+            ballY = p.y + 15.8 * s;
+        }
+        wasDrag = drag;
 
         double dx = p.x - last.x;
         double dy = p.y - last.y;
@@ -177,7 +244,14 @@ struct Pet {
         double dist = std::hypot(ax, ay);
         double desired = angle;
         if (dist > 6.0 * s) desired = std::atan2(ax, ay / 0.55);
-        if (quiet > 0.35 && !drag) desired = -kPi / 4.0;
+        bool ballFlying = !drag && (t - released < 0.9);
+        if (ballFlying && quiet > 0.15) {
+            double bx = ballX - x;
+            double by = ballY - y;
+            if (std::hypot(bx, by) > 6.0 * s) desired = std::atan2(bx, by / 0.55);
+        } else if (quiet > 0.35 && !drag) {
+            desired = -kPi / 4.0;
+        }
         angle = wrapAngle(angle + std::clamp(wrapAngle(desired - angle), -14.0 * dt, 14.0 * dt));
 
         double gap = (drag ? 50.0 : 36.0) * s;
@@ -237,23 +311,29 @@ struct Pet {
 
         if (drag || t - released < 0.9) {
             if (drag) {
-                vx = std::clamp(0.65 * vx + 0.35 * dx / dt, -1100.0 * s, 1100.0 * s);
-                vy = std::clamp(0.65 * vy + 0.35 * dy / dt, -1100.0 * s, 1100.0 * s);
+                double u = 1.0 - std::exp(-dt / 0.06);
+                double invDt = 1.0 / std::max(dt, 0.004);
+                vx += (dx * invDt - vx) * u;
+                vy += (dy * invDt - vy) * u;
                 ballX = p.x;
                 ballY = p.y + 15.8 * s;
             } else {
-                vx *= std::exp(-5.0 * dt);
-                vy *= std::exp(-5.0 * dt);
-                ballX += vx * dt;
-                ballY += vy * dt;
+                stepReleasedYarn(dt, s);
             }
-            spin = std::fmod(spin + std::hypot(vx, vy) * dt / (kTau * 17.0 * s), 1.0);
-            int alpha = drag ? 255 : static_cast<int>(255.0 * std::min(1.0, (0.9 - t + released) * 2.0));
-            yarn.show(atlas, frameIndex(cc::ball, 0.0, spin), s * 0.5, ballX, ballY, alpha);
+            double spinDir = (vx < -1.0) ? -1.0 : 1.0;
+            spin = std::fmod(spin + spinDir * std::hypot(vx, vy / kSinElev) * dt / (kTau * 17.0 * s), 1.0);
+            if (spin < 0.0) spin += 1.0;
+            int alpha = drag ? 255 : std::clamp(static_cast<int>(255.0 * std::min(1.0, (0.9 - (t - released)) / 0.5)), 0, 255);
+            if (alpha > 0) {
+                yarn.show(atlas, frameIndex(cc::ball, 0.0, spin), s * 0.5, ballX, ballY, alpha);
+            } else {
+                yarn.hide();
+            }
             hz = activeHz;
         } else {
             yarn.hide();
         }
+        lastRenderTime = t;
         return 1.0 / hz;
     }
 };
@@ -293,6 +373,7 @@ struct App {
         paused = !paused;
         held = false;
         pet.drag = false;
+        pet.wasDrag = false;
         if (paused) {
             tray.setTooltip(L"猫猫光标 · 已暂停");
             laser.set(0);
@@ -503,14 +584,37 @@ struct App {
             return fail("overlay exStyle missing WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE");
         }
 
+        // Verify short-distance edge bounce and long-distance roll without hitting edge
+        const double savedBallX = pet.ballX, savedBallY = pet.ballY, savedVx = pet.vx, savedVy = pet.vy;
+        pet.ballX = pet.area.right - 40.0 * pet.dpi;
+        pet.ballY = (pet.area.top + pet.area.bottom) * 0.5;
+        pet.vx = 900.0 * pet.dpi;
+        pet.vy = 0.0;
+        for (int i = 0; i < 20; ++i) pet.stepReleasedYarn(1.0 / 60.0, s);
+        if (!(pet.vx < 0.0 && pet.ballX < pet.area.right)) {
+            return fail("yarn short-distance edge bounce failed");
+        }
+
+        const double startX = pet.area.left + 120.0 * pet.dpi;
+        pet.ballX = startX;
+        pet.ballY = (pet.area.top + pet.area.bottom) * 0.5;
+        pet.vx = 900.0 * pet.dpi;
+        pet.vy = 0.0;
+        for (int i = 0; i < 54; ++i) pet.stepReleasedYarn(1.0 / 60.0, s);
+        const double rollPx = pet.ballX - startX;
+        pet.ballX = savedBallX; pet.ballY = savedBallY; pet.vx = savedVx; pet.vy = savedVy;
+        if (!(rollPx > 250.0 * pet.dpi)) {
+            return fail("yarn long-distance roll too short");
+        }
+
         PROCESS_MEMORY_COUNTERS pmc{};
         GetProcessMemoryInfo(GetCurrentProcess(), &pmc, sizeof(pmc));
         if (log) {
             fprintf(log,
-                    "PASS black_px=%d orange_px=%d sleep_px=%d push_px=%d yarn_px=%d dpi=%.2f ws_mb=%.2f private_mb=%.2f click_through_ok=1\n",
+                    "PASS black_px=%d orange_px=%d sleep_px=%d push_px=%d yarn_px=%d dpi=%.2f ws_mb=%.2f private_mb=%.2f click_through_ok=1 bounce_ok=1 roll_px=%.0f\n",
                     blackStats.visiblePixels, orangeStats.visiblePixels, sleepStats.visiblePixels,
                     pushStats.visiblePixels, yarnStats.visiblePixels, pet.dpi,
-                    pmc.WorkingSetSize / (1024.0 * 1024.0), pmc.PagefileUsage / (1024.0 * 1024.0));
+                    pmc.WorkingSetSize / (1024.0 * 1024.0), pmc.PagefileUsage / (1024.0 * 1024.0), rollPx);
             fclose(log);
         }
         return 0;
