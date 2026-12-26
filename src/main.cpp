@@ -241,6 +241,13 @@ struct Pet {
         }
         last = p;
 
+        if (drag) {
+            double u = 1.0 - std::exp(-dt / 0.06);
+            double invDt = 1.0 / std::max(dt, 0.004);
+            vx += (dx * invDt - vx) * u;
+            vy += (dy * invDt - vy) * u;
+        }
+
         double quiet = t - lastMove;
         double dragYOff = 7.8 * s;
         double targetY = p.y + (drag ? dragYOff : 0.0);
@@ -248,17 +255,29 @@ struct Pet {
         double ay = targetY - y;
         double dist = std::hypot(ax, ay);
         double desired = angle;
-        if (dist > 6.0 * s) desired = std::atan2(ax, ay / 0.55);
-        bool ballFlying = !drag && (t - released < 0.9);
-        if (ballFlying && quiet > 0.15) {
-            double bx = ballX - x;
-            double by = ballY - y;
-            if (std::hypot(bx, by) > 6.0 * s) desired = std::atan2(bx, by / 0.55);
-        } else if (quiet > 0.35 && !drag) {
-            desired = -kPi / 4.0;
+        if (drag) {
+            double dragVel = std::hypot(vx, vy);
+            if (dragVel > 40.0 * s) {
+                desired = std::atan2(vx, vy / 0.55);
+            }
+        } else {
+            if (dist > 6.0 * s) desired = std::atan2(ax, ay / 0.55);
+            bool ballFlying = (t - released < 0.9);
+            if (ballFlying && quiet > 0.15) {
+                double bx = ballX - x;
+                double by = ballY - y;
+                if (std::hypot(bx, by) > 6.0 * s) desired = std::atan2(bx, by / 0.55);
+            } else if (quiet > 0.35) {
+                desired = -kPi / 4.0;
+            }
+        }
+        double diff = wrapAngle(desired - angle);
+        if (drag && std::fabs(diff) > kPi - 0.15) {
+            // On a ~180 deg turnaround during drag, orbit front-facing (through angle = 0) so the cat's face/eyes stay visible.
+            diff = (angle < 0.0) ? kPi : -kPi;
         }
         double turnRate = drag ? 28.0 : 14.0;
-        angle = wrapAngle(angle + std::clamp(wrapAngle(desired - angle), -turnRate * dt, turnRate * dt));
+        angle = wrapAngle(angle + std::clamp(diff, -turnRate * dt, turnRate * dt));
 
         double gap = (drag ? 62.0 : 36.0) * s;
         double tx = p.x - gap * std::sin(angle);
@@ -282,13 +301,6 @@ struct Pet {
             }
         }
         if (speed < 0.3) { x = tx; y = ty; }
-
-        if (drag) {
-            double u = 1.0 - std::exp(-dt / 0.06);
-            double invDt = 1.0 / std::max(dt, 0.004);
-            vx += (dx * invDt - vx) * u;
-            vy += (dy * invDt - vy) * u;
-        }
 
         double activeHz = ultraLowPower ? std::min(30.0, monitorHz) : monitorHz;
         cc::Clip clip = cc::black_idle;
@@ -695,11 +707,31 @@ struct App {
         if (!pet.cat.show(pet.atlas, cc::black_idle.first, s * 0.5, pt.x, pt.y, 128))
             return fail("UpdateLayeredWindow semi-transparent failed for cat");
 
+        // Regression test: reversing drag direction must turn the cat around instead of moonwalking backwards
+        pet.drag = true;
+        pet.wasDrag = true;
+        pet.angle = -kPi / 2.0;
+        pet.vx = 0.0;
+        pet.vy = 0.0;
+        POINT dp{ 400, 400 };
+        pet.last = dp;
+        pet.x = dp.x + 62.0 * s;
+        pet.y = dp.y + 7.8 * s;
+        const double testDt = 1.0 / 60.0;
+        for (int i = 0; i < 30; ++i) {
+            dp.x += 12;
+            pet.render(dp, 10.0 + i * testDt, testDt);
+        }
+        const bool turnOk = (std::sin(pet.angle) > 0.7 && pet.x < dp.x);
+        pet.cat.hide();
+        pet.yarn.hide();
+        if (!turnOk) return fail("drag reversal moonwalk check failed");
+
         PROCESS_MEMORY_COUNTERS pmc{};
         GetProcessMemoryInfo(GetCurrentProcess(), &pmc, sizeof(pmc));
         if (log) {
             fprintf(log,
-                    "PASS black_px=%d orange_px=%d sleep_px=%d push_px=%d yarn_px=%d dpi=%.2f ws_mb=%.2f private_mb=%.2f click_through_ok=1 bounce_ok=1 roll_px=%.0f opacity_ok=1 comp_ok=1 hz=%.0f\n",
+                    "PASS black_px=%d orange_px=%d sleep_px=%d push_px=%d yarn_px=%d dpi=%.2f ws_mb=%.2f private_mb=%.2f click_through_ok=1 bounce_ok=1 roll_px=%.0f opacity_ok=1 comp_ok=1 turn_ok=1 hz=%.0f\n",
                     blackStats.visiblePixels, orangeStats.visiblePixels, sleepStats.visiblePixels,
                     pushStats.visiblePixels, yarnStats.visiblePixels, pet.dpi,
                     pmc.WorkingSetSize / (1024.0 * 1024.0), pmc.PagefileUsage / (1024.0 * 1024.0), rollPx, pet.monitorHz);
