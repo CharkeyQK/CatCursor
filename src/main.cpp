@@ -88,7 +88,6 @@ struct Pet {
 
     void drop(double t) {
         if (!drag) return;
-        double s = dpi * size / 100.0;
         POINT p = last;
         GetCursorPos(&p);
         if (lastRenderTime > 0.0) {
@@ -100,8 +99,6 @@ struct Pet {
                 double invDt = 1.0 / std::max(dt, 0.004);
                 vx += (dx * invDt - vx) * u;
                 vy += (dy * invDt - vy) * u;
-                ballX = p.x;
-                ballY = p.y + 15.8 * s;
                 last = p;
             }
         }
@@ -163,12 +160,14 @@ struct Pet {
         info.cbSize = sizeof(info);
         if (GetMonitorInfoW(screen, &info)) {
             area = info.rcMonitor;
+            bool remote = (GetSystemMetrics(SM_REMOTESESSION) != 0);
             DEVMODEW dm{};
             dm.dmSize = sizeof(dm);
-            if (EnumDisplaySettingsW(info.szDevice, ENUM_CURRENT_SETTINGS, &dm) && dm.dmDisplayFrequency >= 30) {
-                monitorHz = std::clamp(static_cast<double>(dm.dmDisplayFrequency), 60.0, 120.0);
+            if (EnumDisplaySettingsW(info.szDevice, ENUM_CURRENT_SETTINGS, &dm) && dm.dmDisplayFrequency >= 24) {
+                double maxHz = remote ? 32.0 : 120.0;
+                monitorHz = std::clamp(static_cast<double>(dm.dmDisplayFrequency), 30.0, maxHz);
             } else {
-                monitorHz = 60.0;
+                monitorHz = remote ? 30.0 : 60.0;
             }
         }
         UINT a = 96, b = 96;
@@ -254,7 +253,8 @@ struct Pet {
         } else if (quiet > 0.35 && !drag) {
             desired = -kPi / 4.0;
         }
-        angle = wrapAngle(angle + std::clamp(wrapAngle(desired - angle), -14.0 * dt, 14.0 * dt));
+        double turnRate = drag ? 28.0 : 14.0;
+        angle = wrapAngle(angle + std::clamp(wrapAngle(desired - angle), -turnRate * dt, turnRate * dt));
 
         double gap = (drag ? 50.0 : 36.0) * s;
         double tx = p.x - gap * std::sin(angle);
@@ -263,20 +263,39 @@ struct Pet {
         ty = std::clamp(ty, area.top + 80.0 * s, area.bottom - 12.0 * s);
 
         double speed = std::hypot(tx - x, ty - y) / s;
-        double follow = 1.0 - std::exp(-dt * (drag ? 42.0 : 15.0));
+        double follow = 1.0 - std::exp(-dt * (drag ? 65.0 : 15.0));
         x += (tx - x) * follow;
         y += (ty - y) * follow;
+        if (drag) {
+            double lagX = x - tx;
+            double lagY = y - ty;
+            double lagDist = std::hypot(lagX, lagY);
+            double maxLag = 10.0 * s;
+            if (lagDist > maxLag) {
+                double scaleLag = maxLag / lagDist;
+                x = tx + lagX * scaleLag;
+                y = ty + lagY * scaleLag;
+            }
+        }
         if (speed < 0.3) { x = tx; y = ty; }
 
-        double activeHz = ultraLowPower ? 30.0 : monitorHz;
+        if (drag) {
+            double u = 1.0 - std::exp(-dt / 0.06);
+            double invDt = 1.0 / std::max(dt, 0.004);
+            vx += (dx * invDt - vx) * u;
+            vy += (dy * invDt - vy) * u;
+        }
+
+        double activeHz = ultraLowPower ? std::min(30.0, monitorHz) : monitorHz;
         cc::Clip clip = cc::black_idle;
         double progress = std::fmod(t / 4.0, 1.0);
         double hz = activeHz;
 
         if (drag) {
-            if (speed > 2.0) {
+            double dragSpeed = std::max(speed, std::hypot(vx, vy) / (s * 22.0));
+            if (dragSpeed > 2.0) {
                 clip = cc::black_pushWalk;
-                phase = std::fmod(phase + dt * std::clamp(speed / 28.0, 1.1, 2.8), 1.0);
+                phase = std::fmod(phase + dt * std::clamp(dragSpeed / 28.0, 1.1, 2.8), 1.0);
                 progress = phase;
             } else {
                 clip = cc::black_stretch;
@@ -310,32 +329,36 @@ struct Pet {
 
         int id = frameIndex(clip, angle, progress) + (orange ? cc::coatOffset : 0);
         int baseAlpha = std::clamp(static_cast<int>(std::lround(255.0 * std::clamp(opacity, 10, 100) / 100.0)), 1, 255);
-        cat.show(atlas, id, s * 0.5, x, y, baseAlpha);
 
-        if (drag || t - released < 0.9) {
-            if (drag) {
-                double u = 1.0 - std::exp(-dt / 0.06);
-                double invDt = 1.0 / std::max(dt, 0.004);
-                vx += (dx * invDt - vx) * u;
-                vy += (dy * invDt - vy) * u;
-                ballX = p.x;
-                ballY = p.y + 15.8 * s;
-            } else {
-                stepReleasedYarn(dt, s);
-            }
+        if (drag) {
+            // Anchor yarn ball tightly to cat's front paw contact point
+            ballX = x + gap * std::sin(angle);
+            ballY = y + 9.8 * s + gap * 0.375 * std::cos(angle);
             double spinDir = (vx < -1.0) ? -1.0 : 1.0;
             spin = std::fmod(spin + spinDir * std::hypot(vx, vy / kSinElev) * dt / (kTau * 17.0 * s), 1.0);
             if (spin < 0.0) spin += 1.0;
-            double fade = drag ? 1.0 : std::clamp((0.9 - (t - released)) / 0.5, 0.0, 1.0);
-            int alpha = static_cast<int>(std::lround(baseAlpha * fade));
-            if (alpha > 0) {
-                yarn.show(atlas, frameIndex(cc::ball, 0.0, spin), s * 0.5, ballX, ballY, alpha);
+            int yarnId = frameIndex(cc::ball, 0.0, spin);
+            yarn.hide();
+            cat.showComposite(atlas, id, s * 0.5, x, y, yarnId, s * 0.5, ballX, ballY, baseAlpha);
+            hz = activeHz;
+        } else {
+            cat.show(atlas, id, s * 0.5, x, y, baseAlpha);
+            if (t - released < 0.9) {
+                stepReleasedYarn(dt, s);
+                double spinDir = (vx < -1.0) ? -1.0 : 1.0;
+                spin = std::fmod(spin + spinDir * std::hypot(vx, vy / kSinElev) * dt / (kTau * 17.0 * s), 1.0);
+                if (spin < 0.0) spin += 1.0;
+                double fade = std::clamp((0.9 - (t - released)) / 0.5, 0.0, 1.0);
+                int alpha = static_cast<int>(std::lround(baseAlpha * fade));
+                if (alpha > 0) {
+                    yarn.show(atlas, frameIndex(cc::ball, 0.0, spin), s * 0.5, ballX, ballY, alpha);
+                } else {
+                    yarn.hide();
+                }
+                hz = activeHz;
             } else {
                 yarn.hide();
             }
-            hz = activeHz;
-        } else {
-            yarn.hide();
         }
         lastRenderTime = t;
         return 1.0 / hz;
@@ -654,6 +677,9 @@ struct App {
         }
 
         if (!opacityPopup.hwnd()) return fail("opacityPopup window creation failed");
+        if (!pet.cat.showComposite(pet.atlas, cc::black_pushWalk.first + 4, s * 0.5, pt.x, pt.y,
+                                   cc::ball.first, s * 0.5, pt.x + 50.0 * s, pt.y + 9.8 * s, 200))
+            return fail("UpdateLayeredWindow composite drag failed");
         if (!pet.cat.show(pet.atlas, cc::black_idle.first, s * 0.5, pt.x, pt.y, 128))
             return fail("UpdateLayeredWindow semi-transparent failed for cat");
 
@@ -661,10 +687,10 @@ struct App {
         GetProcessMemoryInfo(GetCurrentProcess(), &pmc, sizeof(pmc));
         if (log) {
             fprintf(log,
-                    "PASS black_px=%d orange_px=%d sleep_px=%d push_px=%d yarn_px=%d dpi=%.2f ws_mb=%.2f private_mb=%.2f click_through_ok=1 bounce_ok=1 roll_px=%.0f opacity_ok=1\n",
+                    "PASS black_px=%d orange_px=%d sleep_px=%d push_px=%d yarn_px=%d dpi=%.2f ws_mb=%.2f private_mb=%.2f click_through_ok=1 bounce_ok=1 roll_px=%.0f opacity_ok=1 comp_ok=1 hz=%.0f\n",
                     blackStats.visiblePixels, orangeStats.visiblePixels, sleepStats.visiblePixels,
                     pushStats.visiblePixels, yarnStats.visiblePixels, pet.dpi,
-                    pmc.WorkingSetSize / (1024.0 * 1024.0), pmc.PagefileUsage / (1024.0 * 1024.0), rollPx);
+                    pmc.WorkingSetSize / (1024.0 * 1024.0), pmc.PagefileUsage / (1024.0 * 1024.0), rollPx, pet.monitorHz);
             fclose(log);
         }
         return 0;
@@ -736,7 +762,8 @@ struct App {
             if (quit) break;
 
             double t = nowSec();
-            double minInterval = 1.0 / (settings.ultraLowPower ? 30.0 : pet.monitorHz);
+            double targetHz = settings.ultraLowPower ? std::min(30.0, pet.monitorHz) : pet.monitorHz;
+            double minInterval = 1.0 / targetHz;
 
             if (!paused) {
                 if (dirty) {
