@@ -1,0 +1,671 @@
+#include "graphics.h"
+#include "laser.h"
+#include "settings.h"
+#include "tray.h"
+
+#include <windows.h>
+#include <psapi.h>
+#include <shellapi.h>
+#include <shellscalingapi.h>
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <cwchar>
+#include <string>
+
+#ifndef CREATE_WAITABLE_TIMER_HIGH_RESOLUTION
+#define CREATE_WAITABLE_TIMER_HIGH_RESOLUTION 0x00000002
+#endif
+
+#define IDI_APPICON 101
+
+namespace {
+
+constexpr double kPi = 3.14159265358979323846;
+constexpr double kTau = 2.0 * kPi;
+
+double nowSec() {
+    using namespace std::chrono;
+    static const auto start = steady_clock::now();
+    return duration<double>(steady_clock::now() - start).count();
+}
+
+double wrapAngle(double a) {
+    return std::remainder(a, kTau);
+}
+
+struct Pet {
+    cc::Atlas atlas;
+    cc::Layer cat;
+    cc::Layer yarn;
+
+    HMONITOR screen = nullptr;
+    RECT area{};
+    double dpi = 1.0;
+
+    double x = 0.0, y = 0.0;
+    double angle = -kPi / 4.0;
+    double phase = 0.0;
+    double lastMove = 0.0;
+    double actionTime = -10.0;
+    double wakeTime = -10.0;
+
+    double ballX = 0.0, ballY = 0.0;
+    double vx = 0.0, vy = 0.0;
+    double spin = 0.0;
+    double released = -10.0;
+
+    // Gentle stroke / hard shake reversal detector
+    double lastTurn = -10.0;
+    double firstStroke = -10.0;
+    double strokeDistSum = 0.0;
+    double strokeX0 = 0.0;
+    int direction = 0;
+    int turns = 0;
+
+    cc::Clip action{};
+    double duration = 0.0;
+    POINT last{};
+    bool drag = false;
+    bool orange = false;
+    int size = 78;
+    bool ultraLowPower = false;
+
+    void play(cc::Clip clip, double seconds, double t) {
+        action = clip;
+        duration = seconds;
+        actionTime = t;
+        lastMove = t;
+        wakeTime = -10.0;
+    }
+
+    void drop(double t) {
+        if (!drag) return;
+        drag = false;
+        released = t;
+        lastMove = t;
+    }
+
+    static int frameIndex(cc::Clip c, double yaw, double progress) {
+        int d = (static_cast<int>(std::lround(yaw * c.dirs / kTau)) % c.dirs + c.dirs) % c.dirs;
+        int f = std::clamp(static_cast<int>(progress * c.count), 0, c.count - 1);
+        return c.first + d * c.count + f;
+    }
+
+    void updateMonitor(POINT p) {
+        HMONITOR mon = MonitorFromPoint(p, MONITOR_DEFAULTTONEAREST);
+        if (mon == screen && screen != nullptr) return;
+        screen = mon;
+        MONITORINFO info{};
+        info.cbSize = sizeof(info);
+        if (GetMonitorInfoW(screen, &info)) area = info.rcMonitor;
+        UINT a = 96, b = 96;
+        if (SUCCEEDED(GetDpiForMonitor(screen, MDT_EFFECTIVE_DPI, &a, &b)) && a > 0) {
+            dpi = a / 96.0;
+        }
+    }
+
+    double render(POINT p, double t, double dt) {
+        bool wasNull = (screen == nullptr);
+        HMONITOR prevMon = screen;
+        updateMonitor(p);
+        bool changed = wasNull || (screen != prevMon);
+
+        double s = dpi * size / 100.0;
+        if (changed) {
+            x = p.x + 36.0 * s;
+            y = p.y - 10.0 * s;
+            last = p;
+            lastMove = t;
+            released = -10.0;
+            vx = vy = 0.0;
+            turns = 0;
+            direction = 0;
+        }
+
+        double dx = p.x - last.x;
+        double dy = p.y - last.y;
+        if (dx != 0.0 || dy != 0.0) {
+            if (t - lastMove > 4.4) wakeTime = t;
+            lastMove = t;
+            if (!drag && std::fabs(dx) > 6.0 * dpi) {
+                int sign = dx > 0.0 ? 1 : -1;
+                if (sign != direction) {
+                    double gap = t - lastTurn;
+                    if (gap < 0.38) {
+                        ++turns;
+                        strokeDistSum += std::fabs(p.x - strokeX0);
+                    } else {
+                        turns = 1;
+                        firstStroke = t;
+                        strokeDistSum = 0.0;
+                    }
+                    strokeX0 = p.x;
+                    direction = sign;
+                    lastTurn = t;
+                    double elapsed = std::max(0.01, t - firstStroke);
+                    double avgSpeed = strokeDistSum / (elapsed * dpi);
+                    if (t - actionTime > 2.0) {
+                        if (turns >= 6 && gap < 0.19 && avgSpeed >= 700.0) {
+                            play(cc::black_spinFall, 2.2, t);
+                            turns = 0;
+                        } else if (turns >= 5 && elapsed >= 0.55 && elapsed <= 2.6 &&
+                                   avgSpeed >= 80.0 && avgSpeed < 700.0) {
+                            play(cc::black_purr360, 2.2, t);
+                            turns = 0;
+                        }
+                    }
+                }
+            }
+        }
+        last = p;
+
+        double quiet = t - lastMove;
+        double ax = p.x - x;
+        double ay = p.y - y;
+        double dist = std::hypot(ax, ay);
+        double desired = angle;
+        if (dist > 6.0 * s) desired = std::atan2(ax, ay / 0.55);
+        if (quiet > 0.35 && !drag) desired = -kPi / 4.0;
+        angle = wrapAngle(angle + std::clamp(wrapAngle(desired - angle), -14.0 * dt, 14.0 * dt));
+
+        double gap = (drag ? 48.0 : 36.0) * s;
+        double tx = p.x - gap * std::sin(angle);
+        double ty = p.y - gap * 0.42 * std::cos(angle);
+        tx = std::clamp(tx, area.left + 32.0 * s, area.right - 32.0 * s);
+        ty = std::clamp(ty, area.top + 80.0 * s, area.bottom - 12.0 * s);
+
+        double speed = std::hypot(tx - x, ty - y) / s;
+        double follow = 1.0 - std::exp(-dt * (drag ? 28.0 : 15.0));
+        x += (tx - x) * follow;
+        y += (ty - y) * follow;
+        if (speed < 0.3) { x = tx; y = ty; }
+
+        double activeHz = ultraLowPower ? 30.0 : 60.0;
+        cc::Clip clip = cc::black_idle;
+        double progress = std::fmod(t / 4.0, 1.0);
+        double hz = activeHz;
+
+        if (drag) {
+            clip = cc::black_stretch;
+            progress = std::fmod(t / 2.8, 1.0);
+        } else if (t - actionTime < duration) {
+            clip = action;
+            progress = (t - actionTime) / duration;
+        } else if (t - wakeTime < 0.32 && speed < 45.0) {
+            clip = cc::black_wake;
+            progress = (t - wakeTime) / 0.32;
+        } else if (quiet >= 4.4) {
+            clip = cc::black_sleep;
+            progress = std::fmod((quiet - 4.4) / 3.6, 1.0);
+            hz = ultraLowPower ? 8.0 : 10.0;
+        } else if (quiet >= 2.3) {
+            clip = cc::black_lieDown;
+            progress = (quiet - 2.3) / 2.1;
+            hz = ultraLowPower ? 15.0 : 20.0;
+        } else if (quiet >= 1.1) {
+            clip = cc::black_sit;
+            progress = (quiet - 1.1) / 4.0;
+            hz = ultraLowPower ? 10.0 : 12.0;
+        } else if (speed > 2.5) {
+            clip = speed > 20.0 ? cc::black_run : cc::black_walk;
+            phase = std::fmod(phase + dt * (speed > 20.0 ? 2.27 : 1.39), 1.0);
+            progress = phase;
+        } else if (quiet > 0.85) {
+            hz = ultraLowPower ? 12.0 : 15.0;
+        }
+
+        int id = frameIndex(clip, angle, progress) + (orange ? cc::coatOffset : 0);
+        cat.show(atlas, id, s * 0.5, x, y);
+
+        if (drag || t - released < 0.9) {
+            if (drag) {
+                vx = std::clamp(0.65 * vx + 0.35 * dx / dt, -1100.0 * s, 1100.0 * s);
+                vy = std::clamp(0.65 * vy + 0.35 * dy / dt, -1100.0 * s, 1100.0 * s);
+                ballX = p.x;
+                ballY = p.y + 16.0 * s;
+            } else {
+                vx *= std::exp(-5.0 * dt);
+                vy *= std::exp(-5.0 * dt);
+                ballX += vx * dt;
+                ballY += vy * dt;
+            }
+            spin = std::fmod(spin + std::hypot(vx, vy) * dt / (kTau * 17.0 * s), 1.0);
+            int alpha = drag ? 255 : static_cast<int>(255.0 * std::min(1.0, (0.9 - t + released) * 2.0));
+            yarn.show(atlas, frameIndex(cc::ball, 0.0, spin), s * 0.5, ballX, ballY, alpha);
+            hz = activeHz;
+        } else {
+            yarn.hide();
+        }
+        return 1.0 / hz;
+    }
+};
+
+struct App {
+    Pet pet;
+    cc::Laser laser;
+    cc::TrayIcon tray;
+    cc::AppSettings settings;
+    HWND control = nullptr;
+    HANDLE timer = nullptr;
+    UINT taskbarMsg = RegisterWindowMessageW(L"TaskbarCreated");
+
+    bool paused = false;
+    bool held = false;
+    bool dirty = true;
+    bool quit = false;
+    bool isTest = false;
+    bool isBench = false;
+    POINT down{};
+
+    void applySettingsToPet() {
+        pet.orange = settings.orange;
+        pet.size = settings.size;
+        pet.ultraLowPower = settings.ultraLowPower;
+    }
+
+    void updateLaser() {
+        if (isTest || isBench || paused || settings.keepPointer) {
+            laser.set(0);
+        } else {
+            laser.set(pet.drag ? 2 : 1);
+        }
+    }
+
+    void togglePause() {
+        paused = !paused;
+        held = false;
+        pet.drag = false;
+        if (paused) {
+            tray.setTooltip(L"猫猫光标 · 已暂停");
+            laser.set(0);
+            pet.cat.hide();
+            pet.yarn.hide();
+            if (timer) CancelWaitableTimer(timer);
+        } else {
+            pet.screen = nullptr;
+            dirty = true;
+            updateLaser();
+        }
+    }
+
+    void handleCommand(UINT cmd) {
+        switch (cmd) {
+            case cc::CMD_BLACK:
+                settings.orange = false;
+                break;
+            case cc::CMD_ORANGE:
+                settings.orange = true;
+                break;
+            case cc::CMD_SIZE_SMALL:
+                settings.size = 55;
+                break;
+            case cc::CMD_SIZE_MED:
+                settings.size = 78;
+                break;
+            case cc::CMD_SIZE_LARGE:
+                settings.size = 116;
+                break;
+            case cc::CMD_ULTRA_LOW_POWER:
+                settings.ultraLowPower = !settings.ultraLowPower;
+                break;
+            case cc::CMD_KEEP_POINTER:
+                settings.keepPointer = !settings.keepPointer;
+                updateLaser();
+                break;
+            case cc::CMD_TOGGLE_PAUSE:
+                togglePause();
+                return;
+            case cc::CMD_EXIT:
+                quit = true;
+                return;
+            default:
+                return;
+        }
+        applySettingsToPet();
+        cc::saveSettings(settings);
+        dirty = true;
+    }
+
+    void handleRawInput(HRAWINPUT h) {
+        if (paused || isTest || isBench) return;
+        RAWINPUT ri{};
+        UINT len = sizeof(ri);
+        if (GetRawInputData(h, RID_INPUT, &ri, &len, sizeof(RAWINPUTHEADER)) == static_cast<UINT>(-1)) return;
+        const auto& m = ri.data.mouse;
+        auto f = m.usButtonFlags;
+        if (!f && !m.lLastX && !m.lLastY) return;
+        dirty = true;
+        if (!f) return;
+
+        double t = nowSec();
+        if (f & RI_MOUSE_LEFT_BUTTON_DOWN) {
+            GetCursorPos(&down);
+            held = true;
+            pet.play(cc::black_pawLeft, 0.42, t);
+        }
+        if (f & RI_MOUSE_LEFT_BUTTON_UP) {
+            held = false;
+            pet.drop(t);
+            updateLaser();
+        }
+        if (f & RI_MOUSE_RIGHT_BUTTON_DOWN) {
+            pet.play(cc::black_pawRight, 0.42, t);
+        }
+        if (f & RI_MOUSE_MIDDLE_BUTTON_DOWN) {
+            pet.play(cc::black_pawBoth, 0.52, t);
+        }
+        if (f & (RI_MOUSE_WHEEL | RI_MOUSE_HWHEEL)) {
+            if (pet.action.first != cc::black_roll.first || t - pet.actionTime >= 0.64) {
+                pet.play(cc::black_roll, 0.64, t);
+            }
+        }
+    }
+
+    static LRESULT CALLBACK wndProc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
+        auto* self = reinterpret_cast<App*>(GetWindowLongPtrW(w, GWLP_USERDATA));
+        if (msg == WM_NCHITTEST && self && (w == self->pet.cat.hwnd || w == self->pet.yarn.hwnd)) {
+            return HTTRANSPARENT;
+        }
+        if (self) {
+            if (msg == WM_INPUT) {
+                self->handleRawInput(reinterpret_cast<HRAWINPUT>(lp));
+                return 0;
+            }
+            if (msg == WM_DISPLAYCHANGE || (msg == WM_DPICHANGED && w == self->control)) {
+                self->pet.screen = nullptr;
+                self->dirty = true;
+            }
+            if (msg == cc::WM_TRAY_CALLBACK) {
+                if (lp == WM_RBUTTONUP || lp == WM_CONTEXTMENU) self->tray.showMenu(self->settings, self->paused);
+                else if (lp == WM_LBUTTONDBLCLK) self->togglePause();
+                return 0;
+            }
+            if (msg == WM_COMMAND) {
+                self->handleCommand(LOWORD(wp));
+                return 0;
+            }
+            if (msg == self->taskbarMsg && !self->isTest && !self->isBench) {
+                self->tray.readd();
+                return 0;
+            }
+            if (msg == WM_CLOSE || msg == WM_ENDSESSION) {
+                self->laser.set(0);
+                self->quit = true;
+                return 0;
+            }
+        }
+        return DefWindowProcW(w, msg, wp, lp);
+    }
+
+    bool init(HINSTANCE instance) {
+        if (!pet.atlas.init()) return false;
+
+        WNDCLASSW cls{};
+        cls.lpfnWndProc = wndProc;
+        cls.hInstance = instance;
+        cls.lpszClassName = L"CatCursorNative.Baked";
+        if (!RegisterClassW(&cls)) return false;
+
+        auto makeWin = [&](DWORD extra) -> HWND {
+            HWND w = CreateWindowExW(WS_EX_TOOLWINDOW | extra, cls.lpszClassName, L"CatCursorNative",
+                                     WS_POPUP, 0, 0, 1, 1, nullptr, nullptr, instance, nullptr);
+            if (!w) return nullptr;
+            SetWindowLongPtrW(w, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(this));
+            return w;
+        };
+
+        control = makeWin(0);
+        DWORD overlay = WS_EX_NOACTIVATE | WS_EX_TRANSPARENT | WS_EX_LAYERED | WS_EX_TOPMOST;
+        pet.cat.hwnd = makeWin(overlay);
+        pet.yarn.hwnd = makeWin(overlay);
+        if (!control || !pet.cat.hwnd || !pet.yarn.hwnd) return false;
+
+        timer = CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
+        if (!timer) timer = CreateWaitableTimerW(nullptr, FALSE, nullptr);
+        if (!timer) return false;
+
+        settings = cc::loadSettings();
+        applySettingsToPet();
+        if (isTest || isBench) return true;
+
+        if (!laser.init()) return false;
+
+        RAWINPUTDEVICE mouse{ 1, 2, RIDEV_INPUTSINK, control };
+        if (!RegisterRawInputDevices(&mouse, 1, sizeof(mouse))) return false;
+
+        HICON icon = static_cast<HICON>(LoadImageW(instance, MAKEINTRESOURCEW(IDI_APPICON), IMAGE_ICON,
+                                                   GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), 0));
+        if (!icon) icon = LoadIconW(nullptr, IDI_APPLICATION);
+        tray.init(control, icon);
+        return true;
+    }
+
+    int runSelfTest() {
+        std::wstring logPath = cc::getDataFolder() + L"\\test.log";
+        FILE* log = _wfopen(logPath.c_str(), L"w");
+        auto fail = [&](const char* msg) {
+            if (log) { fprintf(log, "FAIL: %s\n", msg); fclose(log); }
+            return 1;
+        };
+
+        POINT pt{ 600, 400 };
+        pet.updateMonitor(pt);
+        double s = pet.dpi * pet.size / 100.0;
+
+        auto blackStats = pet.atlas.inspect(cc::black_idle.first, s * 0.5);
+        auto orangeStats = pet.atlas.inspect(cc::orange_pawLeft.first, s * 0.5);
+        auto sleepStats = pet.atlas.inspect(cc::black_sleep.first, s * 0.5);
+        auto yarnStats = pet.atlas.inspect(cc::ball.first, s * 0.5);
+
+        if (blackStats.visiblePixels < 100 || blackStats.visiblePixels > 90000) return fail("black_idle pixel count invalid");
+        if (orangeStats.visiblePixels < 100 || orangeStats.visiblePixels > 90000) return fail("orange_pawLeft pixel count invalid");
+        if (sleepStats.visiblePixels < 100) return fail("black_sleep pixel count invalid");
+        if (yarnStats.visiblePixels < 50) return fail("ball pixel count invalid");
+
+        // Display layered window and verify click-through
+        if (!pet.cat.show(pet.atlas, cc::black_idle.first, s * 0.5, pt.x, pt.y))
+            return fail("UpdateLayeredWindow failed for cat");
+        if (!pet.yarn.show(pet.atlas, cc::ball.first, s * 0.5, pt.x + 40.0, pt.y + 20.0))
+            return fail("UpdateLayeredWindow failed for yarn");
+
+        RECT rc{};
+        GetWindowRect(pet.cat.hwnd, &rc);
+        POINT hitPt{ (rc.left + rc.right) / 2, (rc.top + rc.bottom) / 2 };
+        HWND hit = WindowFromPoint(hitPt);
+        if (hit == pet.cat.hwnd || hit == pet.yarn.hwnd) return fail("overlay window captured click-through");
+
+        LONG_PTR ex = GetWindowLongPtrW(pet.cat.hwnd, GWL_EXSTYLE);
+        if ((ex & (WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE)) !=
+            (WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE)) {
+            return fail("overlay exStyle missing WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE");
+        }
+
+        PROCESS_MEMORY_COUNTERS pmc{};
+        GetProcessMemoryInfo(GetCurrentProcess(), &pmc, sizeof(pmc));
+        if (log) {
+            fprintf(log,
+                    "PASS black_px=%d orange_px=%d sleep_px=%d yarn_px=%d dpi=%.2f ws_mb=%.2f private_mb=%.2f click_through_ok=1\n",
+                    blackStats.visiblePixels, orangeStats.visiblePixels, sleepStats.visiblePixels,
+                    yarnStats.visiblePixels, pet.dpi,
+                    pmc.WorkingSetSize / (1024.0 * 1024.0), pmc.PagefileUsage / (1024.0 * 1024.0));
+            fclose(log);
+        }
+        return 0;
+    }
+
+    int runBenchmark() {
+        double start = nowSec();
+        double last = start - (1.0 / 60.0);
+        double shortest = 10.0;
+        int frames = 0;
+
+        while (true) {
+            double t = nowSec();
+            double u = t - start;
+            if (u >= 5.0) break;
+
+            POINT p{
+                static_cast<LONG>(700 + 350 * std::sin(u * 4.0)),
+                static_cast<LONG>(600 + 210 * std::sin(u * 6.0))
+            };
+            pet.drag = (u >= 1.5 && u < 3.0);
+            if (u >= 3.0 && pet.released < 0.0) pet.released = t;
+            pet.orange = (u >= 3.5);
+            if (u >= 4.0 && pet.actionTime < 0.0) pet.play(cc::black_roll, 0.64, t);
+
+            double dt = std::clamp(t - last, 0.001, 0.1);
+            double period = pet.render(p, t, dt);
+            if (frames > 0) shortest = std::min(shortest, t - last);
+            ++frames;
+            last = t;
+
+            double waitSec = std::max(0.001, period - (nowSec() - t));
+            LARGE_INTEGER due{};
+            due.QuadPart = -static_cast<LONGLONG>(std::ceil(waitSec * 1e7));
+            SetWaitableTimer(timer, &due, 0, nullptr, nullptr, FALSE);
+            WaitForSingleObject(timer, 50);
+        }
+
+        double totalSec = nowSec() - start;
+        PROCESS_MEMORY_COUNTERS pmc{};
+        GetProcessMemoryInfo(GetCurrentProcess(), &pmc, sizeof(pmc));
+        std::wstring logPath = cc::getDataFolder() + L"\\benchmark.log";
+        if (FILE* log = _wfopen(logPath.c_str(), L"w")) {
+            fprintf(log, "seconds=%.3f frames=%d fps=%.1f min_interval_ms=%.2f ws_mb=%.2f private_mb=%.2f\n",
+                    totalSec, frames, frames / totalSec, shortest * 1000.0,
+                    pmc.WorkingSetSize / (1024.0 * 1024.0), pmc.PagefileUsage / (1024.0 * 1024.0));
+            fclose(log);
+        }
+        return 0;
+    }
+
+    void run() {
+        double last = -1.0;
+        double deadline = 0.0;
+        double armed = -1.0;
+        double report = nowSec();
+        int frames = 0;
+
+        HANDLE waits[]{ timer, laser.guard };
+        DWORD waitCount = laser.guard ? 2 : 1;
+
+        while (!quit) {
+            MSG msg{};
+            for (int i = 0; i < 64 && PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE); ++i) {
+                if (msg.message == WM_QUIT) { quit = true; break; }
+                TranslateMessage(&msg);
+                DispatchMessageW(&msg);
+            }
+            if (quit) break;
+
+            double t = nowSec();
+            double minInterval = 1.0 / (settings.ultraLowPower ? 30.0 : 60.0);
+
+            if (!paused) {
+                if (dirty) {
+                    deadline = std::min(deadline, last + minInterval);
+                    dirty = false;
+                }
+                if (t >= deadline && (t - last) >= minInterval) {
+                    POINT p = pet.last;
+                    GetCursorPos(&p);
+                    if (held && (GetAsyncKeyState(VK_LBUTTON) & 0x8000) == 0) {
+                        held = false;
+                        pet.drop(t);
+                    }
+                    if (held && std::hypot(p.x - down.x, p.y - down.y) >= 3.0) {
+                        pet.drag = true;
+                    }
+
+                    double dt = last < 0.0 ? minInterval : std::clamp(t - last, 0.001, 0.1);
+                    double period = pet.render(p, t, dt);
+                    updateLaser();
+
+                    ++frames;
+                    last = t;
+                    deadline = t + std::max(minInterval, period);
+
+                    if (t - report >= 2.0) {
+                        double fps = frames / (t - report);
+                        frames = 0;
+                        report = t;
+                        wchar_t tip[64];
+                        swprintf(tip, _countof(tip), L"猫猫光标 · %.1f FPS", fps);
+                        tray.setTooltip(tip);
+                    }
+                }
+
+                if (armed != deadline) {
+                    double rem = std::max(0.001, deadline - nowSec());
+                    LARGE_INTEGER due{};
+                    due.QuadPart = -static_cast<LONGLONG>(std::ceil(rem * 1e7));
+                    SetWaitableTimer(timer, &due, 0, nullptr, nullptr, FALSE);
+                    armed = deadline;
+                }
+            } else {
+                armed = -1.0;
+            }
+
+            DWORD res = MsgWaitForMultipleObjectsEx(waitCount, waits, INFINITE, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+            if (res == WAIT_OBJECT_0) {
+                armed = -1.0;
+            } else if (waitCount == 2 && res == WAIT_OBJECT_0 + 1) {
+                // Guard process exited unexpectedly; restore cursor and exit cleanly.
+                laser.set(0);
+                quit = true;
+            }
+        }
+    }
+
+    ~App() {
+        laser.set(0);
+        tray.remove();
+        if (timer) CloseHandle(timer);
+        for (HWND w : { pet.cat.hwnd, pet.yarn.hwnd, control }) {
+            if (w) DestroyWindow(w);
+        }
+    }
+};
+
+} // namespace
+
+int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR args, int) {
+    if (args && wcsncmp(args, L"--guard ", 8) == 0) return cc::guardMain(args);
+    if (args && wcscmp(args, L"--restore") == 0) return cc::restoreScheme() ? 0 : 1;
+
+    HANDLE single = CreateMutexW(nullptr, FALSE, L"Local\\CatCursorNative.Windows");
+    if (!single || GetLastError() == ERROR_ALREADY_EXISTS) {
+        if (single) CloseHandle(single);
+        return 2;
+    }
+
+    if (FAILED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED))) {
+        CloseHandle(single);
+        return 1;
+    }
+
+    int code = 0;
+    {
+        App app;
+        app.isTest = (args && wcscmp(args, L"--self-test") == 0);
+        app.isBench = (args && wcscmp(args, L"--benchmark") == 0);
+        if (!app.init(instance)) {
+            if (!app.isTest && !app.isBench) {
+                MessageBoxW(nullptr, L"猫猫光标初始化失败，已尝试恢复系统指针。", L"猫猫光标", MB_ICONERROR);
+            }
+            code = 1;
+        } else if (app.isTest) {
+            code = app.runSelfTest();
+        } else if (app.isBench) {
+            code = app.runBenchmark();
+        } else {
+            app.run();
+        }
+    }
+
+    CoUninitialize();
+    CloseHandle(single);
+    return code;
+}

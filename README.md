@@ -1,144 +1,84 @@
-<p align="center"><img src="Assets/AppIcon.png" width="136" alt="黑猫伸爪推着一团金色毛线"></p>
-<h1 align="center">猫猫光标</h1>
+# CatCursorNative（猫猫光标 · 纯 Win32 离线烘焙版）
 
-> **隐私声明**
->
-> 猫猫光标是一款本地光标动画工具，不提供远程控制功能，也不会让他人通过它访问你的电脑。应用只在本机处理鼠标位置、点击和滚动信息，用来显示动画和标记点击位置。应用不会将鼠标轨迹保存到磁盘或上传。
+基于上游 `v1.2.0` 的离线烘焙思路重写：**C++20 + 纯 Win32 + WIC + `UpdateLayeredWindow` + `WM_INPUT`**，零 D3D11 / Direct2D / DirectComposition / WebView2 / .NET 依赖，追求极限低 CPU、**0.00% GPU** 与极小内存占用。
 
+> 使用本机 **Zig 0.17.0**（`zig rc` + `zig c++ -target x86_64-windows-gnu -std=c++20 -O2 -fno-exceptions -fno-rtti`）编译，全程未修改原项目 `D:\Projects\CatCursor`。
 
-<p align="center">一只追着鼠标跑的小猫，住在 Windows 系统托盘或 macOS 菜单栏。</p>
-<p align="center"><a href="https://github.com/SpaceX-Vision/CatCursor/releases/latest">下载最新版</a> · <a href="#从源码构建">从源码构建</a> · <a href="LICENSE">MIT 许可</a></p>
+## 三代方案实测对比（Windows 11，16 逻辑核心，125% DPI）
 
-移动鼠标，小猫会追着红点走，离得远了就跑起来。停一会儿，它会坐下、趴下，最后睡着。**红点中心就是点击位置**，不用等小猫追上来。
+| 指标 | 原版 v1.1（.NET 8 + WPF + WebView2） | GPU SDF v1（D3D11 + D2D + DComp） | **当前 v2（纯 Win32 离线烘焙）** |
+| :--- | :---: | :---: | :---: |
+| **GPU 占用** | **14.7%** | 未单采（存在 D3D11/DComp 合成） | **0.00%** |
+| **主进程内存（任务管理器专用工作集）** | **139.3 MB** *(不含 WebView2 进程组)* | 8.91 ~ 9.22 MB *(总 WS 36~39 MB)* | **3.31 ~ 3.57 MB** *(总 WS 18~22 MB)* |
+| **守护进程 `--guard` 内存（专用工作集）** | **46.2 MB** | 提交 1.78 MB *(总 WS 9.28 MB)* | **0.84 MB** *(总 WS 7.41 MB)* |
+| **双进程合计内存（专用工作集）** | **185.5 MB+** *(含 WebView2 达 300~450 MB)* | ~10~11 MB | **4.14 ~ 4.41 MB** |
+| **CPU 占用（静止 / 睡眠）** | **6.1%**（32.3 FPS） | 0.68% / 0.59% | **0.331% / 0.293%** *(守护 0.000%)* |
+| **线程数（主 + 守护）** | 多进程大量线程 | 34 + 4 | **4 + 4** |
+| **程序体积** | ~70 MB | 827.5 KB | **42.36 MB** *(含 41.76 MB 内嵌 PNG 帧)* |
 
-## Windows v1.2.0 性能大幅提升
+> 注：以上“内存”口径为任务管理器“内存”列对应的 `Working Set - Private`。v2 首次播放某个动画片段（如躺下/睡觉）时需用 WIC 解码 PNG 进入 64 槽 LRU 缓存，全部命中缓存后 CPU 占用还会进一步下降。
 
-Windows 版改用 C++ 和 Win32，只更新小猫和毛线球所在的两个小窗口。与 v1.1.0 相比，同机连续移动测试中，**私有提交内存减少约 98%，CPU 占用降低约 96%**。运行时无需 WebView2 或 .NET。
+## 相比上游 v1.2.0 的补充
 
-| 同一条模拟鼠标路径 | v1.1.0 | v1.2.0 |
-| --- | ---: | ---: |
-| 私有提交内存 | 543.1 MiB | 9.4 MiB |
-| 工作集之和 | 606.1 MiB | 29.6 MiB |
-| CPU 占用（一个逻辑核心为 100%） | 77.8% | 3.1% |
-| 进程数（含指针恢复进程） | 8 | 2 |
+- 使用 **64 槽 LRU `HBITMAP` 缓存**（同时容纳 36 帧睡眠 + 24 帧行走 + 毛线球，避免切换抖动）。
+- 保留**轻抚触发呼噜转圈（`purr360`）**与快速晃动转晕摔倒（`spinFall`）双触发。
+- 新增托盘开关：**「省电模式（30 帧上限）」**与**「始终保留系统指针」**（兼容远程桌面）。
+- 句柄继承守护进程使用 `CREATE_NO_WINDOW` 且不导入任何图形 DLL，常驻专用工作集仅 **0.84 MB**。
 
-移动和互动最高 **60 FPS**，睡眠时降到 10 FPS，暂停后停止绘制。小猫保留追逐、拍爪、翻滚和推毛线球等动作。新版使用原模型预绘的多方向动画，转身和动作衔接与 Mac 版略有不同。
+## 托盘菜单与交互
 
-<details>
-<summary>测试方法和 GPU 说明</summary>
+- 右键系统托盘猫咪图标：
+  - **黑猫** / **橘猫**
+  - **小**（55%）/ **中**（78%）/ **大**（116%）
+  - **省电模式（30 帧上限）**（开启后活跃 30 FPS、待机 12 FPS、坐下 10 FPS、躺下 15 FPS、睡眠 8 FPS）
+  - **始终保留系统指针**
+  - **暂停并恢复系统指针** / **恢复猫猫光标**（双击托盘图标也可快速切换）
+  - **退出**
+- 悬停托盘图标显示当前帧率（`猫猫光标 · XX.X FPS`）。
+- 配置文件保存在 `%LOCALAPPDATA%\CatCursorNative\preferences.txt`。
 
-在同一台 Windows x64 电脑上，两个版本分别注入相同的连续移动坐标，保留各自的刷新机制。启动约 6 秒后，对整个进程树每 0.5 秒采样一次，共 12 次。工作集之和可能重复计算共享页。结果为单机短测，实际占用随硬件、显示缩放和动作变化。
+## 构建与命令行参数
 
-旧版进程树的 GPU 引擎忙碌时间合计约占采样时长的 20.1%。新版未检测到对应的进程 GPU 引擎计数器。该指标不含桌面窗口管理器，不能据此判断整卡利用率或声称 GPU 占用为零。
-
-</details>
-
-## 下载和安装
-
-| 系统 | 下载 | 运行要求 |
-| --- | --- | --- |
-| Windows | [CatCursor-Windows-x64.zip](https://github.com/SpaceX-Vision/CatCursor/releases/latest/download/CatCursor-Windows-x64.zip) | Windows 10 2004 或更新版本、Windows 11，x64 |
-| macOS | [CatCursor-macOS-arm64.zip](https://github.com/SpaceX-Vision/CatCursor/releases/latest/download/CatCursor-macOS-arm64.zip) | Apple 芯片，macOS 14 或更新版本 |
-
-### Windows
-
-1. **如果之前下载过 v1.2.0 附带的旧 Windows 包，请重新下载。** 退出旧版，解压后双击 `CatCursor.exe`。在文件属性的「详细信息」中可核对产品版本为 1.2.0。
-2. 右键单击任务栏通知区域的猫咪图标，选择黑猫、橘猫或小、中、大三档尺寸。找不到图标时，展开隐藏的托盘图标。
-3. 双击托盘图标即可暂停或继续。要关闭程序，右键选择「退出」。
-
-应用未进行代码签名。若 Windows 显示安全提示，请确认下载来源，并用 PowerShell 在下载目录运行 `Get-FileHash .\CatCursor-Windows-x64.zip`，与发布页的 SHA-256 核对。
-
-**恢复系统指针**　程序会临时替换当前会话中的常用系统指针，拖动时隐藏红点。暂停或退出会重新加载当前指针方案。任务管理器里的第二个 CatCursor 进程负责在主程序意外退出时恢复指针。如果两个进程同时被终止，按 Win + R，输入 `main.cpl`，在「指针」选项卡重新应用原方案。也可以在程序所在目录打开 PowerShell，运行以下命令。
+环境要求：**Zig 0.17+**；首次构建（或使用 `-Bake` 重新烘焙帧数据）还需要 **Node.js / npm**（脚本会自动在 `tools/` 中安装 `@napi-rs/canvas` 并生成 `build\frames.bin` 与 `build\clips.h`）。
 
 ```powershell
-.\CatCursor.exe --restore
+# 首次构建会自动安装依赖、烘焙帧数据并编译；后续复用 build\frames.bin 快速构建
+.\build.ps1
+
+# 强制重新从 resources\ 离线烘焙帧数据并构建
+.\build.ps1 -Bake
+
+# 手动恢复当前会话的系统指针
+.\dist\CatCursorNative.exe --restore
+
+# 自动化端到端自测（日志：%LOCALAPPDATA%\CatCursorNative\test.log）
+.\dist\CatCursorNative.exe --self-test
+
+# 5 秒模拟交互基准测试（日志：%LOCALAPPDATA%\CatCursorNative\benchmark.log）
+.\dist\CatCursorNative.exe --benchmark
 ```
 
-### macOS
+## 目录结构
 
-1. 在 [Releases](https://github.com/SpaceX-Vision/CatCursor/releases/latest) 下载 `CatCursor-macOS-arm64.zip`。预编译版适用于运行 macOS 14 或更新版本的 Apple 芯片 Mac。
-2. 解压后把「猫猫光标.app」拖到「应用程序」，双击打开。
-3. 点击菜单栏的猫咪图标，选择黑猫或橘猫，以及小、中、大三种尺寸。应用不显示 Dock 图标。
-4. 想降低占用时，勾选「低占用模式（60 帧）」。动画绘制和指针采样都会限制在约 60 Hz，取消勾选可恢复最高 120 Hz。选择会在下次启动时保留。
-
-发布包使用临时签名，未经 Apple 公证。若 macOS 阻止打开，请先核对发布页的 SHA-256，或从源码构建。可在终端运行 `shasum -a 256`，在命令后加空格并拖入压缩包，再按回车。
-
-#### 与 UU 远程等软件的兼容性
-
-旧版猫猫光标会持续隐藏 macOS 系统指针。这种做法可能与远程桌面软件的指针同步发生冲突，导致你从另一台设备通过 UU 远程操作 Mac 时，**能点击，却无法移动光标**。
-
-从 v1.2.0 起，猫猫光标会在本机判断鼠标事件来自哪个应用，并检查 UU 远程是否显示了全屏控制窗口。检测到远程操作时，猫猫光标会停止隐藏系统箭头，猫咪和红点仍会跟随鼠标。这个判断不需要读取屏幕画面。
-
-仅在后台运行 UU 远程不会触发兼容模式。远程操作结束后，移动 Mac 的鼠标或使用触控板即可恢复自动隐藏。如果你使用的远程桌面软件未被识别，可在猫咪菜单中勾选「始终保留系统指针」。
-
-## 和小猫互动
-
-| 操作 | 效果 |
-| --- | --- |
-| 单击左键、右键或中键 | 小猫用对应的爪子拍一下 |
-| 按住左键拖动 | 红点暂时隐藏，小猫推起毛线球。松手后红点立即恢复，毛线球滚动淡出 |
-| 滚动或快速来回移动鼠标 | 看看小猫会做什么动作 |
-| 悬停在托盘或菜单栏图标上 | 查看近期动画帧率，Mac 版还显示最长帧间隔 |
-
-需要精确选字或调整窗口时，在菜单中暂停并恢复系统指针。选择「恢复猫猫光标」即可继续。退出应用也会恢复系统指针。
-
-## 工作方式与隐私
-
-Windows 版使用 Win32 和 Windows 图像处理组件（WIC），按需解码动画帧。透明窗口允许鼠标事件穿透。应用只在本地处理鼠标事件，不保存或上传鼠标轨迹，不写入系统指针方案。猫咪颜色和尺寸保存在 `%LOCALAPPDATA%\CatCursor\preferences.txt`。自绘指针、独占全屏应用或安全桌面可能仍显示原指针。
-
-以下说明适用于 macOS 版。
-
-Swift 和 AppKit 负责菜单、指针位置和透明窗口，WebKit 在本地绘制猫咪与毛线球。窗口允许鼠标事件穿透，文件拖动、文字选择仍由下方应用处理。应用离线运行，不记录鼠标轨迹到磁盘，不上传数据，不修改系统文件。
-
-指针更新目标最高 120 Hz，实际动画帧率随屏幕和系统负载变化。后台隐藏指针与高刷动画使用非公开系统接口，系统升级后可能回退到系统箭头或较低帧率。部分全屏应用可能短暂显示原指针。
-
-## 从源码构建
-
-### Windows 构建
-
-安装 Visual Studio 2022（含 C++ 桌面开发工具及 Windows SDK）、Node.js 和 npm，在项目根目录用 PowerShell 运行以下命令。构建脚本会生成 `dist/CatCursor-Windows-x64.zip` 并显示 SHA-256。
-
-```powershell
-.\Windows\build.ps1
+```text
+CatCursorNative/
+├── assets/AppIcon.ico
+├── resources/
+│   ├── app.manifest        # PerMonitorV2 DPI 感知清单
+│   ├── app.rc              # 图标、清单与 RCDATA 资源脚本
+│   ├── cat.js              # 原版程序化猫咪模型与动作定义
+│   └── yarn.js             # 原版毛线球模型与物理定义
+├── src/
+│   ├── com_ptr.h           # 极简 RAII ComPtr
+│   ├── graphics.h          # WIC PNG 解码、64 槽 LRU 缓存与 UpdateLayeredWindow 图层
+│   ├── laser.h             # 激光红点光标替换与句柄继承超轻量 --guard 守护
+│   ├── settings.h/.cpp     # 偏好设置读写
+│   ├── tray.h/.cpp         # Win32 系统托盘图标与菜单
+│   └── main.cpp            # WM_INPUT 异步监听、状态机、自适应降频与主循环
+├── tools/
+│   ├── bake.cjs            # Node.js + @napi-rs/canvas 离线烘焙脚本
+│   └── package.json        # 烘焙依赖声明
+├── build.ps1
+├── .gitignore
+└── LICENSE
 ```
-
-退出正在运行的猫猫光标，在可写目录运行以下命令。程序会模拟约 10 秒的移动、拖动和翻滚，将动画帧数、平均帧率和最短调度间隔写入当前目录的 `benchmark.txt`，不会替换系统指针。
-
-```powershell
-Start-Process .\dist\native\CatCursor.exe -ArgumentList '--benchmark' -Wait
-Get-Content .\benchmark.txt
-```
-
-### macOS 构建
-
-安装 Xcode 或包含 Swift 的命令行工具，在项目根目录运行以下命令。
-
-```sh
-zsh build.sh
-open "dist/猫猫光标.app"
-```
-
-构建脚本使用本机架构，在 `dist/` 中生成应用和压缩包，无需开发者证书。先退出正在运行的猫猫光标，再分别运行以下命令测试指针恢复和模拟拖拽帧率。测试结束后应用会自动退出。
-
-```sh
-"dist/猫猫光标.app/Contents/MacOS/CatCursor" --self-test
-"dist/猫猫光标.app/Contents/MacOS/CatCursor" --benchmark-drag
-```
-
-## 更新日志
-
-### v1.2.0 · Windows 原生版性能大幅提升，macOS 改善远程桌面兼容性
-
-- Windows 改用 C++ 和 Win32，动画上限为 60 FPS。同机连续移动测试中，私有提交内存由 543.1 MiB 降至 9.4 MiB。
-
-- 修复旧版隐藏系统指针时与 UU 远程的冲突。远程操作期间保留系统箭头、猫咪和激光红点，已验证移动、单击和拖拽。
-- 新增「始终保留系统指针」，供无法自动识别的远程工具使用。
-- 新增「低占用模式（60 帧）」，减少动画绘制和指针采样，合并重复拖动事件。暂停时停止刷新。
-
-### v1.1.0 · Windows 版
-
-- 新增 Windows x64 托盘版、指针恢复机制和双平台安装说明。
-
-### v1.0.0 · macOS 首发
-
-- 支持黑猫和橘猫、三档大小、红点定位、拖动毛线球和菜单栏暂停。

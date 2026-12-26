@@ -1,0 +1,37 @@
+#pragma once
+#include "settings.h"
+#include <windows.h>
+#include <shellapi.h>
+
+namespace cc {
+
+constexpr UINT WM_TRAY_CALLBACK = WM_APP + 10;
+
+enum TrayCmd : UINT {
+    CMD_BLACK = 1001,
+    CMD_ORANGE = 1002,
+    CMD_SIZE_SMALL = 1011,
+    CMD_SIZE_MED = 1012,
+    CMD_SIZE_LARGE = 1013,
+    CMD_ULTRA_LOW_POWER = 1021,
+    CMD_KEEP_POINTER = 1022,
+    CMD_TOGGLE_PAUSE = 1031,
+    CMD_EXIT = 1099
+};
+
+class TrayIcon {
+public:
+    bool init(HWND owner, HICON icon);
+    void remove();
+    void showMenu(const AppSettings& settings, bool paused);
+    void setTooltip(const wchar_t* text);
+    void readd();
+
+private:
+    HWND owner_ = nullptr;
+    HICON icon_ = nullptr;
+    NOTIFYICONDATAW nid_{};
+    bool added_ = false;
+};
+
+} // namespace cc
