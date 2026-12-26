@@ -51,16 +51,31 @@ function clip(name, dirs, count, draw) {
 
 function makePushWalkPose(t) {
     const pose = CatClips.clips.walk.pose(t);
-    const sq = CatClips.stretchAt(t, 24.65);
+    const sq = CatClips.stretchAt(t, 18.0);
     for (const [part, w] of [['pelvis', 0.85], ['chest', 0.9], ['head', 0.9], ['earL', 1], ['earR', 1], ['tail', 0.9]]) {
         for (const k in pose[part]) {
             pose[part][k] = pose[part][k] + (sq[part][k] - pose[part][k]) * w;
         }
     }
-    pose.legBL.z -= 5;
-    pose.legBR.z -= 5;
-    pose.legFL = Object.assign({}, sq.legFL);
-    pose.legFR = Object.assign({}, sq.legFR);
+    pose.pelvis.z -= 5;
+    pose.pelvis.y -= 1.5;
+    pose.chest.z += 5;
+    pose.chest.y -= 2;
+    pose.head.z += 6.5;
+    pose.head.y -= 3;
+    pose.legFL = { x: 6.2, y: 17, z: 50, curl: 0 };
+    pose.legFR = { x: -6.2, y: 17, z: 50, curl: 0 };
+    pose.legBL.z = pose.legBL.z * 1.25 - 8;
+    pose.legBR.z = pose.legBR.z * 1.25 - 8;
+    return pose;
+}
+
+function makeStretchPose(t) {
+    const pose = CatClips.stretchAt(t, 20);
+    pose.legFL.z = 46;
+    pose.legFR.z = 46;
+    pose.head.z += 3;
+    pose.pelvis.z -= 3;
     return pose;
 }
 
@@ -78,7 +93,7 @@ for (const coat of ['black', 'orange']) {
             const t = f / (c.loop ? n : n - 1);
             const pose = key === 'pushWalk'
                 ? makePushWalkPose(t)
-                : (key === 'stretch' ? CatClips.stretchAt(t, 24) : c.pose(t, yaw));
+                : (key === 'stretch' ? makeStretchPose(t) : c.pose(t, yaw));
             pose.root.yaw += yaw;
             if (key === 'sleep') pose.fx.phase = t;
             capture(g => CatRig.draw(g, pose, { coat }));

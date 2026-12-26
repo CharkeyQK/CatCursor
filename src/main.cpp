@@ -43,6 +43,7 @@ struct Pet {
     HMONITOR screen = nullptr;
     RECT area{};
     double dpi = 1.0;
+    double monitorHz = 60.0;
 
     double x = 0.0, y = 0.0;
     double angle = -kPi / 4.0;
@@ -97,9 +98,18 @@ struct Pet {
         HMONITOR mon = MonitorFromPoint(p, MONITOR_DEFAULTTONEAREST);
         if (mon == screen && screen != nullptr) return;
         screen = mon;
-        MONITORINFO info{};
+        MONITORINFOEXW info{};
         info.cbSize = sizeof(info);
-        if (GetMonitorInfoW(screen, &info)) area = info.rcMonitor;
+        if (GetMonitorInfoW(screen, &info)) {
+            area = info.rcMonitor;
+            DEVMODEW dm{};
+            dm.dmSize = sizeof(dm);
+            if (EnumDisplaySettingsW(info.szDevice, ENUM_CURRENT_SETTINGS, &dm) && dm.dmDisplayFrequency >= 30) {
+                monitorHz = std::clamp(static_cast<double>(dm.dmDisplayFrequency), 60.0, 120.0);
+            } else {
+                monitorHz = 60.0;
+            }
+        }
         UINT a = 96, b = 96;
         if (SUCCEEDED(GetDpiForMonitor(screen, MDT_EFFECTIVE_DPI, &a, &b)) && a > 0) {
             dpi = a / 96.0;
@@ -170,19 +180,19 @@ struct Pet {
         if (quiet > 0.35 && !drag) desired = -kPi / 4.0;
         angle = wrapAngle(angle + std::clamp(wrapAngle(desired - angle), -14.0 * dt, 14.0 * dt));
 
-        double gap = (drag ? 40.0 : 36.0) * s;
+        double gap = (drag ? 50.0 : 36.0) * s;
         double tx = p.x - gap * std::sin(angle);
-        double ty = p.y + (drag ? 10.0 * s : 0.0) - gap * (drag ? 0.375 : 0.42) * std::cos(angle);
+        double ty = p.y + (drag ? 6.0 * s : 0.0) - gap * (drag ? 0.375 : 0.42) * std::cos(angle);
         tx = std::clamp(tx, area.left + 32.0 * s, area.right - 32.0 * s);
         ty = std::clamp(ty, area.top + 80.0 * s, area.bottom - 12.0 * s);
 
         double speed = std::hypot(tx - x, ty - y) / s;
-        double follow = 1.0 - std::exp(-dt * (drag ? 28.0 : 15.0));
+        double follow = 1.0 - std::exp(-dt * (drag ? 42.0 : 15.0));
         x += (tx - x) * follow;
         y += (ty - y) * follow;
         if (speed < 0.3) { x = tx; y = ty; }
 
-        double activeHz = ultraLowPower ? 30.0 : 60.0;
+        double activeHz = ultraLowPower ? 30.0 : monitorHz;
         cc::Clip clip = cc::black_idle;
         double progress = std::fmod(t / 4.0, 1.0);
         double hz = activeHz;
@@ -572,7 +582,7 @@ struct App {
             if (quit) break;
 
             double t = nowSec();
-            double minInterval = 1.0 / (settings.ultraLowPower ? 30.0 : 60.0);
+            double minInterval = 1.0 / (settings.ultraLowPower ? 30.0 : pet.monitorHz);
 
             if (!paused) {
                 if (dirty) {
