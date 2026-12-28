@@ -1,4 +1,4 @@
-// Chengdu giant panda ("滚滚" / "花花") extension for CatRig.
+// Beijing Zoo giant panda "萌兰" (西直门三太子) extension for CatRig.
 // Registers animal "panda" via CatRig.addAnimal without modifying cat.js.
 (function (global) {
     'use strict';
@@ -18,9 +18,9 @@
     const INK = '#1D1F25';
     const INK_DEEP = '#14161B';
     const INK_SHEEN = '#2F333E';
-    const FUR = '#F7F6F0';
-    const FUR_SHADE = '#E7E4DA';
-    const BLUSH = 'rgba(244, 146, 166, 0.44)';
+    const FUR = '#F8F7F2';
+    const FUR_SHADE = '#E5E1D6';
+    const BLUSH = 'rgba(244, 146, 166, 0.46)';
     const MOUTH = '#D46B7A';
     const BAMBOO = '#4EB851';
     const BAMBOO_LIGHT = '#A5E488';
@@ -52,111 +52,6 @@
         ctx.beginPath();
         nq.lump(ctx, rig, x, y, z, rx, ry, rz);
         ctx.fill();
-    }
-
-    function drawProjectedEllipsoid(ctx, center, rx, ry, rot, color) {
-        ctx.save();
-        ctx.translate(center.x, center.y);
-        ctx.rotate(rot);
-        ctx.fillStyle = color;
-        ctx.beginPath();
-        ctx.ellipse(0, 0, rx, ry, 0, 0, TAU);
-        ctx.fill();
-        ctx.restore();
-    }
-
-    function drawBambooShoot(ctx, rig, pose, nq) {
-        const pL = nq.project(rig.legFL.paw);
-        const pR = nq.project(rig.legFR.paw);
-        const pH = nq.project(rig.head);
-        const midX = (pL.x + pR.x) * 0.5;
-        const midY = (pL.y + pR.y) * 0.5 + 8.5;
-        const phase = (pose.fx && pose.fx.bambooPhase) || 0;
-        const sway = Math.sin(phase * TAU * 2) * 0.06;
-        const bob = Math.sin(phase * TAU * 4) * 1.1;
-
-        // Angle bamboo slightly from between the paws toward the mouth (kept below eyes!)
-        const toMouthX = (pH.x - midX) * 0.2;
-        const tilt = clamp(toMouthX * 0.015, -0.22, 0.22) + sway + 0.14;
-
-        ctx.save();
-        ctx.translate(midX, midY + bob);
-        ctx.rotate(tilt);
-
-        const drawLeaf = (lx, ly, ang, len, wid, col) => {
-            ctx.save();
-            ctx.translate(lx, ly);
-            ctx.rotate(ang);
-            ctx.fillStyle = col;
-            ctx.beginPath();
-            ctx.moveTo(0, 0);
-            ctx.quadraticCurveTo(len * 0.45, -wid, len, 0);
-            ctx.quadraticCurveTo(len * 0.45, wid, 0, 0);
-            ctx.closePath();
-            ctx.fill();
-            ctx.restore();
-        };
-
-        // White sticker backing
-        ctx.lineCap = 'round';
-        ctx.lineJoin = 'round';
-        ctx.strokeStyle = STICKER;
-        ctx.lineWidth = 12.0;
-        ctx.beginPath();
-        ctx.moveTo(0, 11);
-        ctx.lineTo(0, -10.5);
-        ctx.stroke();
-
-        // Backing for cute low leaves
-        drawLeaf(2, -9.5, -0.45, 13.5, 5.2, STICKER);
-        drawLeaf(-2, -8.5, -2.55, 11.5, 4.6, STICKER);
-
-        // Bamboo stalk body
-        ctx.strokeStyle = BAMBOO_DARK;
-        ctx.lineWidth = 7.6;
-        ctx.beginPath();
-        ctx.moveTo(0, 10);
-        ctx.lineTo(0, -10);
-        ctx.stroke();
-
-        ctx.strokeStyle = BAMBOO;
-        ctx.lineWidth = 5.6;
-        ctx.beginPath();
-        ctx.moveTo(0, 10);
-        ctx.lineTo(0, -10);
-        ctx.stroke();
-
-        // Bright highlight & bamboo segment rings
-        ctx.strokeStyle = BAMBOO_LIGHT;
-        ctx.lineWidth = 1.8;
-        ctx.beginPath();
-        ctx.moveTo(-1.1, 8.5);
-        ctx.lineTo(-1.1, -8.5);
-        ctx.stroke();
-
-        for (const ry of [-5.5, 2.0, 8.0]) {
-            ctx.strokeStyle = BAMBOO_LIGHT;
-            ctx.lineWidth = 1.8;
-            ctx.beginPath();
-            ctx.moveTo(-3.3, ry);
-            ctx.lineTo(3.3, ry);
-            ctx.stroke();
-
-            ctx.strokeStyle = BAMBOO_DARK;
-            ctx.lineWidth = 0.9;
-            ctx.beginPath();
-            ctx.moveTo(-3.3, ry + 1.2);
-            ctx.lineTo(3.3, ry + 1.2);
-            ctx.stroke();
-        }
-
-        // Cute tender leaves near the tip (staying below eyes)
-        drawLeaf(1.5, -9.5, -0.45, 11.0, 3.4, BAMBOO_DARK);
-        drawLeaf(1.5, -9.5, -0.45, 9.5, 2.5, BAMBOO_LIGHT);
-        drawLeaf(-1.5, -8.5, -2.55, 9.2, 3.0, BAMBOO_DARK);
-        drawLeaf(-1.5, -8.5, -2.55, 8.0, 2.2, BAMBOO);
-
-        ctx.restore();
     }
 
     function drawDecalOval(ctx, dec, rx, ry, rot, color) {
@@ -200,27 +95,115 @@
                 // Soft inner paw pad sheen for volume on black legs
                 ctx.fillStyle = INK_SHEEN;
                 ctx.beginPath();
-                ctx.ellipse(pPaw.x - rPaw * 0.15, pPaw.y - rPaw * 0.18, rPaw * 0.42, rPaw * 0.28, -0.3, 0, TAU);
+                ctx.ellipse(pPaw.x - rPaw * 0.14, pPaw.y - rPaw * 0.16, rPaw * 0.40, rPaw * 0.25, -0.3, 0, TAU);
                 ctx.fill();
             }
         });
     }
 
+    function drawBambooShoot(ctx, rig, pose, nq) {
+        const pL = nq.project(rig.legFL.paw);
+        const pR = nq.project(rig.legFR.paw);
+        const pH = nq.project(rig.head);
+        const midX = (pL.x + pR.x) * 0.5;
+        const midY = (pL.y + pR.y) * 0.5 + 8.0;
+        const phase = (pose.fx && pose.fx.bambooPhase) || 0;
+        const sway = Math.sin(phase * TAU * 2) * 0.06;
+        const bob = Math.sin(phase * TAU * 4) * 1.1;
+
+        const toMouthX = (pH.x - midX) * 0.2;
+        const tilt = clamp(toMouthX * 0.015, -0.22, 0.22) + sway + 0.14;
+
+        ctx.save();
+        ctx.translate(midX, midY + bob);
+        ctx.rotate(tilt);
+
+        const drawLeaf = (lx, ly, ang, len, wid, col) => {
+            ctx.save();
+            ctx.translate(lx, ly);
+            ctx.rotate(ang);
+            ctx.fillStyle = col;
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.quadraticCurveTo(len * 0.45, -wid, len, 0);
+            ctx.quadraticCurveTo(len * 0.45, wid, 0, 0);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+        };
+
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.strokeStyle = STICKER;
+        ctx.lineWidth = 12.0;
+        ctx.beginPath();
+        ctx.moveTo(0, 11);
+        ctx.lineTo(0, -10.5);
+        ctx.stroke();
+
+        drawLeaf(2, -9.5, -0.45, 13.5, 5.2, STICKER);
+        drawLeaf(-2, -8.5, -2.55, 11.5, 4.6, STICKER);
+
+        ctx.strokeStyle = BAMBOO_DARK;
+        ctx.lineWidth = 7.6;
+        ctx.beginPath();
+        ctx.moveTo(0, 10);
+        ctx.lineTo(0, -10);
+        ctx.stroke();
+
+        ctx.strokeStyle = BAMBOO;
+        ctx.lineWidth = 5.6;
+        ctx.beginPath();
+        ctx.moveTo(0, 10);
+        ctx.lineTo(0, -10);
+        ctx.stroke();
+
+        ctx.strokeStyle = BAMBOO_LIGHT;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(-1.1, 8.5);
+        ctx.lineTo(-1.1, -8.5);
+        ctx.stroke();
+
+        for (const ry of [-5.5, 2.0, 8.0]) {
+            ctx.strokeStyle = BAMBOO_LIGHT;
+            ctx.lineWidth = 1.8;
+            ctx.beginPath();
+            ctx.moveTo(-3.3, ry);
+            ctx.lineTo(3.3, ry);
+            ctx.stroke();
+
+            ctx.strokeStyle = BAMBOO_DARK;
+            ctx.lineWidth = 0.9;
+            ctx.beginPath();
+            ctx.moveTo(-3.3, ry + 1.2);
+            ctx.lineTo(3.3, ry + 1.2);
+            ctx.stroke();
+        }
+
+        drawLeaf(1.5, -9.5, -0.45, 11.0, 3.4, BAMBOO_DARK);
+        drawLeaf(1.5, -9.5, -0.45, 9.5, 2.5, BAMBOO_LIGHT);
+        drawLeaf(-1.5, -8.5, -2.55, 9.2, 3.0, BAMBOO_DARK);
+        drawLeaf(-1.5, -8.5, -2.55, 8.0, 2.2, BAMBOO);
+
+        ctx.restore();
+    }
+
     Rig.addAnimal('panda', {
         dim: {
-            skull: [28.5, 22.5, 23.0],
-            thigh: 10.5,
-            shin: 10.0,
-            upper: 9.8,
-            fore: 9.8,
+            skull: [26.5, 21.5, 22.0],
+            thigh: 10.2,
+            shin: 9.8,
+            upper: 9.6,
+            fore: 9.6,
             tailN: 4,
-            tailLen: 10,
-            tailR0: 6.2,
-            tailR1: 5.4,
-            outline: 3.2,
-            eyeAz: 0.45,
-            eyeEl: 0.10,
-            eyeR: 5.2,
+            tailLen: 7.5,
+            tailR0: 5.0,
+            tailR1: 4.4,
+            outline: 3.1,
+            eyeAz: 0.48,
+            eyeEl: 0.16,
+            eyeR: 5.0,
             eyeW: 1.5,
             spinEl: 0.99,
             spinR: 7.4,
@@ -228,17 +211,17 @@
             spokeW: 3.5
         },
         body: {
-            pelvis: [19.5, 19.2],
-            mid: [19.0, 19.0],
-            chest: [17.4, 17.8],
-            neck: [13.5, 14.5],
-            front: [8.4, 7.2],
-            back: [[9.6, 12.2], [8.2, 10.0]],
-            paw: 6.2,
-            foot: [5.5, 8.0, 6.0]
+            pelvis: [17.8, 17.8],
+            mid: [18.2, 18.2],
+            chest: [16.6, 17.0],
+            neck: [12.8, 13.8],
+            front: [7.6, 6.6],
+            back: [[8.8, 10.8], [7.6, 9.0]],
+            paw: 5.8,
+            foot: [5.2, 7.2, 5.6]
         },
         head: 0.84,
-        headPull: 0.82,
+        headPull: 0.84,
         earMelt: 1.5,
         earLoose: true,
         eyes: false,
@@ -246,9 +229,9 @@
         word: 'NOM',
         coats: {
             panda: {
-                label: 'Chengdu giant panda',
+                label: 'Beijing Zoo giant panda Meng Lan',
                 fur: FUR,
-                rim: '#4E515C',
+                rim: '#ECE9E0',
                 eye: '#FFFFFF',
                 lid: '#FFFFFF',
                 pupil: INK_DEEP,
@@ -257,120 +240,125 @@
                 mouth: MOUTH
             }
         },
+        skull() {
+            // Protruding 3D bear snout so side profile reads clearly as a panda muzzle
+            return [[{ x: 0, y: -4.8, z: 17.2, r: [10.8, 8.6, 10.2] }]];
+        },
         ears(side, earPose) {
             const p = (earPose && earPose.pitch) || 0;
             const s = (earPose && earPose.splay) || 0;
-            // Cute wide round black panda ears on the upper corners of the skull
+            // High round black ears positioned cleanly atop the skull
             return [
                 {
-                    x: side * 19.4,
-                    y: 17.2 - p * 2.0,
-                    z: -2.0 - p * 1.2,
-                    hw: 8.6,
-                    hh: 8.5,
-                    th: 5.5,
-                    a: -p * 0.22,
-                    b: side * (0.26 + s * 0.18)
+                    x: side * 14.8,
+                    y: 22.6 - p * 1.8,
+                    z: -3.2 - p * 1.0,
+                    hw: 7.5,
+                    hh: 7.3,
+                    th: 4.6,
+                    a: -p * 0.2,
+                    b: side * (0.22 + s * 0.15)
                 },
                 {
-                    x: side * 17.8,
-                    y: 14.8 - p * 1.4,
-                    z: -2.4 - p * 0.9,
-                    hw: 7.4,
-                    hh: 7.0,
-                    th: 4.8,
-                    a: -p * 0.18,
-                    b: side * 0.18
+                    x: side * 13.6,
+                    y: 20.0 - p * 1.2,
+                    z: -3.4 - p * 0.7,
+                    hw: 6.4,
+                    hh: 6.0,
+                    th: 4.2,
+                    a: -p * 0.15,
+                    b: side * 0.15
                 }
             ];
         },
         paint(ctx, rig, pose, nq) {
             const items = [];
 
-            // Clean warm-white base inside the outer sticker border
             ctx.fillStyle = FUR;
             ctx.fillRect(-300, -300, 600, 600);
 
-            // Round solid black ears (oversized slightly to eliminate white halo crescent)
-            for (const [side, ear] of [[1, rig.earL], [-1, rig.earR]]) {
-                const pe = nq.project(ear.tip);
+            const pHead = nq.project(rig.head);
+            const pMid = nq.project(nq.spine(rig, 0.44));
+            const pPelvis = nq.project(rig.pelvis);
+            const pChest = nq.project(rig.chest);
+            const pSaddleBack = nq.project(nq.spine(rig, 0.76));
+            const pFLHip = nq.project(rig.legFL.hip);
+            const pFRHip = nq.project(rig.legFR.hip);
+
+            // Round black ears ALWAYS tucked cleanly behind the white skull/cheek lump
+            for (const [side] of [[1], [-1]]) {
                 items.push({
-                    depth: pe.depth - 0.5,
+                    depth: pHead.depth - 1.2,
                     draw(c) {
-                        drawRoundLump(c, rig, nq, side * 19.4, 17.2, -2.0, 11.4, 11.2, 8.2, INK);
-                        drawRoundLump(c, rig, nq, side * 17.8, 14.8, -2.4, 9.8, 9.4, 7.2, INK);
-                        // Tiny subtle ear-inner sheen
-                        c.fillStyle = INK_SHEEN;
-                        c.beginPath();
-                        c.arc(pe.x - side * 0.8, pe.y + 0.6, 2.8, 0, TAU);
-                        c.fill();
+                        drawRoundLump(c, rig, nq, side * 14.8, 22.6, -3.2, 9.2, 9.0, 6.2, INK);
+                        drawRoundLump(c, rig, nq, side * 13.6, 20.0, -3.4, 8.0, 7.6, 5.4, INK);
                     }
                 });
             }
 
-            // White head lump with crisp soft-charcoal contour edge for white backgrounds
-            const pHead = nq.project(rig.head);
+            // Wide clean cream-white mid-body & belly (separates black shoulder strap from hind legs!)
+            const pBellyFront = nq.project(nq.spine(rig, 0.72));
+            items.push({
+                depth: pMid.depth - 0.35,
+                draw(c) {
+                    drawCapsule(c, pPelvis, pBellyFront, 18.6, 18.6, FUR);
+                    // Gentle bottom shading for roundness on white wallpapers
+                    c.fillStyle = FUR_SHADE;
+                    c.beginPath();
+                    c.ellipse(pPelvis.x * 0.65 + pMid.x * 0.35, pPelvis.y * 0.65 + pMid.y * 0.35 + 5.5, 14.5, 6.5, 0, 0, TAU);
+                    c.fill();
+                }
+            });
+
+            // Narrow, crisp black shoulder strap ("小背带") across front shoulders only
+            items.push({
+                depth: pChest.depth + 0.12,
+                draw(c) {
+                    drawCapsule(c, pSaddleBack, pChest, 12.4, 13.2, INK);
+                    drawCapsule(c, pChest, pFLHip, 9.6, 9.0, INK);
+                    drawCapsule(c, pChest, pFRHip, 9.6, 9.0, INK);
+                    drawCapsule(c, pFLHip, pFRHip, 8.6, 8.6, INK);
+                }
+            });
+
+            // White head lump + protruding 3D bear snout lump
             items.push({
                 depth: pHead.depth,
                 draw(c) {
-                    drawRoundLump(c, rig, nq, 0, 0, 0, 29.8, 23.6, 24.2, 'rgba(58,61,72,0.22)');
-                    drawRoundLump(c, rig, nq, 0, 0, 0, 28.6, 22.4, 23.0, FUR);
+                    drawRoundLump(c, rig, nq, 0, 0, 0, 27.6, 22.6, 23.0, 'rgba(58,61,72,0.20)');
+                    drawRoundLump(c, rig, nq, 0, 0, 0, 26.8, 21.8, 22.2, FUR);
                 }
             });
 
-            // White plump belly / lower torso
-            const pPelvis = nq.project(rig.pelvis);
-            const pMid = nq.project(nq.spine(rig, 0.45));
+            const pSnout = nq.project(nq.hp(rig, 0, -4.8, 17.2));
             items.push({
-                depth: (pPelvis.depth + pMid.depth) * 0.5 - 0.6,
+                depth: pSnout.depth + 0.15,
                 draw(c) {
-                    drawCapsule(c, pPelvis, pMid, 20.5, 19.8, FUR);
-                    c.fillStyle = FUR_SHADE;
-                    c.beginPath();
-                    c.ellipse(pPelvis.x, pPelvis.y + 6.5, 16.0, 7.4, 0, 0, TAU);
-                    c.fill();
+                    drawRoundLump(c, rig, nq, 0, -4.8, 17.2, 11.4, 9.2, 10.8, FUR);
+                    drawRoundLump(c, rig, nq, 0, -5.6, 17.2, 10.2, 6.8, 9.8, 'rgba(229,225,214,0.45)');
+                    drawRoundLump(c, rig, nq, 0, -4.5, 17.2, 10.8, 8.6, 10.2, FUR);
                 }
             });
 
-            // Iconic Chengdu panda black "小披肩" (shoulder saddle connecting both front legs)
-            const pChest = nq.project(rig.chest);
-            const pSaddleBack = nq.project(nq.spine(rig, 0.56));
-            const pFLHip = nq.project(rig.legFL.hip);
-            const pFRHip = nq.project(rig.legFR.hip);
-            const pNeck = nq.project(rig.neck);
-            items.push({
-                depth: pChest.depth + 0.3,
-                draw(c) {
-                    drawCapsule(c, pSaddleBack, pChest, 17.5, 18.8, INK);
-                    drawCapsule(c, pFLHip, pFRHip, 11.8, 11.8, INK);
-                    drawCapsule(c, pChest, pFLHip, 12.2, 10.6, INK);
-                    drawCapsule(c, pChest, pFRHip, 12.2, 10.6, INK);
-                    drawProjectedEllipsoid(c, {
-                        x: (pChest.x + pNeck.x) * 0.5,
-                        y: (pChest.y + pNeck.y) * 0.5 + 1.5
-                    }, 18.2, 13.0, 0, INK);
-                }
-            });
+            // Compact black front & hind legs (clearly separated by white belly in side view)
+            drawLegCapsuleList(items, rig.legFL, nq, 8.4, 7.4, 6.6, 0.7);
+            drawLegCapsuleList(items, rig.legFR, nq, 8.4, 7.4, 6.6, 0.7);
+            drawLegCapsuleList(items, rig.legBL, nq, 9.2, 8.0, 6.8, 0.45);
+            drawLegCapsuleList(items, rig.legBR, nq, 9.2, 8.0, 6.8, 0.45);
 
-            // Four chunky black legs
-            drawLegCapsuleList(items, rig.legFL, nq, 9.6, 8.4, 7.6, 0.8);
-            drawLegCapsuleList(items, rig.legFR, nq, 9.6, 8.4, 7.6, 0.8);
-            drawLegCapsuleList(items, rig.legBL, nq, 10.8, 9.2, 8.0, 0.4);
-            drawLegCapsuleList(items, rig.legBR, nq, 10.8, 9.2, 8.0, 0.4);
-
-            // Authentic short round WHITE pom-pom tail!
+            // Compact authentic round WHITE pom-pom tail
             const tailTip = rig.tail[rig.tail.length - 1];
             const pTail = nq.project(tailTip);
             items.push({
-                depth: pTail.depth + 0.2,
+                depth: pTail.depth + 0.25,
                 draw(c) {
                     c.fillStyle = FUR_SHADE;
                     c.beginPath();
-                    c.arc(pTail.x + 0.6, pTail.y + 1.0, 6.8, 0, TAU);
+                    c.arc(pTail.x + 0.5, pTail.y + 0.8, 5.7, 0, TAU);
                     c.fill();
                     c.fillStyle = FUR;
                     c.beginPath();
-                    c.arc(pTail.x, pTail.y, 6.2, 0, TAU);
+                    c.arc(pTail.x, pTail.y, 5.2, 0, TAU);
                     c.fill();
                 }
             });
@@ -379,22 +367,22 @@
             for (const item of items) item.draw(ctx);
         },
         faceUnder(ctx, rig, pose, nq) {
-            // Iconic tilted "八字" oval black eye patches + rosy cheek blushes
+            // Iconic tilted oval black eye patches + rosy cheeks (visible in front, 3/4, and side profile!)
             for (const side of [1, -1]) {
-                const decPatch = nq.decal(rig, side * 0.47, 0.08);
-                const vis = smooth(0.06, 0.25, decPatch(0, 0).f);
+                const decPatch = nq.decal(rig, side * 0.50, 0.15);
+                const vis = smooth(0.06, 0.24, decPatch(0, 0).f);
                 if (vis <= 0.01) continue;
                 ctx.save();
                 ctx.globalAlpha = vis;
-                drawDecalOval(ctx, decPatch, 9.0, 7.1, side * 0.28, INK);
+                drawDecalOval(ctx, decPatch, 8.4, 6.5, side * 0.28, INK);
                 ctx.restore();
 
-                const decBlush = nq.decal(rig, side * 0.68, -0.19);
+                const decBlush = nq.decal(rig, side * 0.64, -0.14);
                 const bVis = smooth(0.08, 0.28, decBlush(0, 0).f);
                 if (bVis > 0.01) {
                     ctx.save();
                     ctx.globalAlpha = bVis;
-                    drawDecalOval(ctx, decBlush, 4.6, 2.8, 0, BLUSH);
+                    drawDecalOval(ctx, decBlush, 4.3, 2.5, 0, BLUSH);
                     ctx.restore();
                 }
             }
@@ -413,7 +401,7 @@
 
             // Eyes centered inside each black eye patch
             for (const side of [1, -1]) {
-                const dec = nq.decal(rig, side * 0.45 + lookX, 0.12 + lookY);
+                const dec = nq.decal(rig, side * 0.49 + lookX, 0.17 + lookY);
                 const center = dec(0, 0);
                 const vis = smooth(0.08, 0.26, center.f);
                 if (vis <= 0.01) continue;
@@ -426,7 +414,7 @@
                     for (let i = 0; i <= 26; i++) {
                         const u = i / 26;
                         const a = u * TAU * 2.1 + ph;
-                        const r = 4.6 * (0.08 + 0.92 * u);
+                        const r = 4.4 * (0.08 + 0.92 * u);
                         pts.push(dec(Math.cos(a) * r * side, Math.sin(a) * r));
                     }
                     ctx.strokeStyle = '#FFFFFF';
@@ -436,7 +424,7 @@
                     for (let i = 0; i <= 14; i++) {
                         const u = i / 14;
                         const t = u * 2 - 1;
-                        pts.push(dec(t * 3.8, (1 - t * t) * 2.8 - 1.0));
+                        pts.push(dec(t * 3.6, (1 - t * t) * 2.6 - 0.9));
                     }
                     ctx.strokeStyle = '#FFFFFF';
                     nq.strokeDecal(ctx, pts, false, 1.75, minW);
@@ -445,70 +433,72 @@
                     for (let i = 0; i <= 14; i++) {
                         const u = i / 14;
                         const t = u * 2 - 1;
-                        pts.push(dec(t * 3.8, -(1 - t * t) * 2.4 + 0.6));
+                        pts.push(dec(t * 3.6, -(1 - t * t) * 2.3 + 0.6));
                     }
                     ctx.strokeStyle = '#FFFFFF';
                     nq.strokeDecal(ctx, pts, false, 1.65, minW);
                 } else {
-                    // Big sparkling round white-rimmed cute eye + double catchlight
-                    drawDecalOval(ctx, dec, 4.2, 4.3, 0, '#FFFFFF');
-                    drawDecalOval(ctx, dec, 3.05, 3.15, 0, INK_DEEP);
-                    const g1 = dec(-1.05 * side, 1.2);
+                    drawDecalOval(ctx, dec, 4.0, 4.1, 0, '#FFFFFF');
+                    drawDecalOval(ctx, dec, 2.9, 3.0, 0, INK_DEEP);
+                    const g1 = dec(-1.0 * side, 1.15);
                     if (g1.ok) {
                         ctx.fillStyle = '#FFFFFF';
                         ctx.beginPath();
-                        ctx.arc(g1.u, g1.v, 1.45, 0, TAU);
+                        ctx.arc(g1.u, g1.v, 1.38, 0, TAU);
                         ctx.fill();
                     }
-                    const g2 = dec(1.05 * side, -0.95);
+                    const g2 = dec(1.0 * side, -0.9);
                     if (g2.ok) {
                         ctx.fillStyle = '#FFFFFF';
                         ctx.beginPath();
-                        ctx.arc(g2.u, g2.v, 0.78, 0, TAU);
+                        ctx.arc(g2.u, g2.v, 0.74, 0, TAU);
                         ctx.fill();
                     }
                 }
                 ctx.restore();
             }
 
-            // Cute inverted-triangle black nose + :3 smile / chewing pink mouth
-            const decNose = nq.decal(rig, 0, -0.14);
-            const nVis = smooth(0.06, 0.24, decNose(0, 0).f);
-            if (nVis > 0.01) {
+            // Cute black nose + :3 smile placed right on the tip of the 3D protruding bear snout!
+            const noseVisCheck = nq.decal(rig, 0, -0.15)(0, 0).f;
+            if (noseVisCheck > -0.35) {
+                const nVis = smooth(-0.35, -0.05, noseVisCheck);
+                const pNose = nq.project(nq.hp(rig, 0, -3.0, 27.6));
+                const pMouthL = nq.project(nq.hp(rig, 3.8, -6.2, 25.4));
+                const pMouthR = nq.project(nq.hp(rig, -3.8, -6.2, 25.4));
+                const pMouthC = nq.project(nq.hp(rig, 0, -5.8, 26.8));
+
                 ctx.save();
                 ctx.globalAlpha = nVis;
-                drawDecalOval(ctx, decNose, 3.5, 2.35, 0, INK_DEEP);
-                const glint = decNose(-1.0, 0.7);
-                if (glint.ok) {
-                    ctx.fillStyle = 'rgba(255,255,255,0.6)';
+
+                // Inverted rounded-triangle nose button on snout tip
+                ctx.fillStyle = INK_DEEP;
+                ctx.beginPath();
+                ctx.ellipse(pNose.x, pNose.y, 3.6, 2.5, 0, 0, TAU);
+                ctx.fill();
+                ctx.fillStyle = 'rgba(255,255,255,0.62)';
+                ctx.beginPath();
+                ctx.ellipse(pNose.x - 1.0, pNose.y - 0.8, 1.05, 0.55, -0.3, 0, TAU);
+                ctx.fill();
+
+                const mouthOpen = clamp((pose.mouth && pose.mouth.open) || 0, 0, 1);
+                if (mouthOpen > 0.12) {
+                    ctx.fillStyle = MOUTH;
                     ctx.beginPath();
-                    ctx.ellipse(glint.u, glint.v, 1.0, 0.55, -0.3, 0, TAU);
+                    ctx.ellipse(pMouthC.x, pMouthC.y + 1.8, 2.5, 1.3 + mouthOpen * 1.9, 0, 0, TAU);
                     ctx.fill();
                 }
 
-                // Delicate 'w' mouth
-                const mouthOpen = clamp((pose.mouth && pose.mouth.open) || 0, 0, 1);
-                if (mouthOpen > 0.1) {
-                    drawDecalOval(ctx, decNose, 2.8, 1.6 + mouthOpen * 2.2, 0, MOUTH);
-                    const tongue = decNose(0, -3.5 - mouthOpen * 1.1);
-                    if (tongue.ok) {
-                        ctx.fillStyle = MOUTH;
-                        ctx.beginPath();
-                        ctx.ellipse(tongue.u, tongue.v, 2.6, 1.4 + mouthOpen * 1.8, 0, 0, TAU);
-                        ctx.fill();
-                    }
-                }
-                for (const s of [-1, 1]) {
-                    const pts = [];
-                    for (let i = 0; i <= 10; i++) {
-                        const u = i / 10;
-                        const mx = s * u * 3.8;
-                        const my = -2.2 - Math.sin(u * Math.PI) * 1.5;
-                        pts.push(decNose(mx, my));
-                    }
-                    ctx.strokeStyle = INK_DEEP;
-                    nq.strokeDecal(ctx, pts, false, 1.15, minW);
-                }
+                // Delicate ':3' smile curve
+                ctx.strokeStyle = INK_DEEP;
+                ctx.lineWidth = Math.max(1.15, minW);
+                ctx.beginPath();
+                ctx.moveTo(pNose.x, pNose.y + 1.8);
+                ctx.lineTo(pMouthC.x, pMouthC.y);
+                ctx.quadraticCurveTo((pMouthC.x + pMouthL.x) * 0.5, pMouthC.y + 2.2, pMouthL.x, pMouthL.y);
+                ctx.moveTo(pMouthC.x, pMouthC.y);
+                ctx.quadraticCurveTo((pMouthC.x + pMouthR.x) * 0.5, pMouthC.y + 2.2, pMouthR.x, pMouthR.y);
+                ctx.stroke();
+
                 ctx.restore();
             }
 
@@ -525,14 +515,88 @@
         return out;
     }
 
+    function lerpPose(a, b, t) {
+        const out = {};
+        const u = clamp(t, 0, 1);
+        for (const k in a) {
+            if (typeof a[k] === 'object' && a[k] !== null) {
+                out[k] = {};
+                for (const prop in a[k]) {
+                    const av = a[k][prop];
+                    const bv = (b[k] && b[k][prop] != null) ? b[k][prop] : av;
+                    out[k][prop] = (typeof av === 'number' && typeof bv === 'number') ? mix(av, bv, u) : (u < 0.5 ? av : bv);
+                }
+            }
+        }
+        return out;
+    }
+
+    function mengLanSitPose(t) {
+        // Meng Lan's relaxed half-splits sit hugging & munching bamboo shoot!
+        const p = clonePose(Clips.clips.sit.pose(t));
+        const chew = Math.max(0, Math.sin(t * TAU * 4));
+        const sway = Math.sin(t * TAU);
+        p.pelvis = { x: 0, y: 13.0, z: -6, roll: 0 };
+        p.chest = { x: 0, y: 30.0, z: 2.5, roll: sway * 0.045 };
+        p.head = {
+            x: 0,
+            y: 55.5 + chew * 1.4,
+            z: 10.5,
+            yaw: 0.24 + sway * 0.12,
+            pitch: 0.08 + chew * 0.07,
+            roll: sway * 0.08
+        };
+        p.earL = { pitch: 0.10 + chew * 0.07, splay: 0.08 };
+        p.earR = { pitch: 0.10 + chew * 0.07, splay: 0.08 };
+        p.legBL = { x: 21.0, y: 1.0, z: 10.0, curl: 0 };
+        p.legBR = { x: -21.0, y: 1.0, z: 10.0, curl: 0 };
+        p.legFL = { x: 8.2, y: 21.0 + chew * 1.4, z: 21.0, curl: 0.35 };
+        p.legFR = { x: -8.2, y: 21.0 + chew * 1.4, z: 21.0, curl: 0.35 };
+        p.tail = { lift: 0.12, side: 0, curlUp: 0.15, curlSide: 0, wave: 0, phase: 0, ground: 1 };
+        p.eyes = { open: 1, lookX: 0, lookY: 0, happy: 0.72, dizzy: 0, phase: 0 };
+        p.mouth = { open: 0.18 + chew * 0.36 };
+        p.fx = Object.assign({}, p.fx, { bamboo: 1, bambooPhase: t });
+        return p;
+    }
+
+    function mengLanSleepPose(t) {
+        // Meng Lan's iconic "四脚朝天仰面大字睡" (belly-up starfish snooze with all 4 paws pointing skyward!)
+        const p = clonePose(Clips.clips.sleep.pose(t));
+        const breath = Math.sin(t * TAU);
+        p.root = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, pivotY: 0, squash: 1 };
+        p.pelvis = { x: 0, y: 11.5 + breath * 0.6, z: -12.0, roll: 0.04 };
+        p.chest = { x: 0, y: 13.5 + breath * 1.4, z: 9.0, roll: -0.04 };
+        p.head = {
+            x: 1.0,
+            y: 23.0 + breath * 0.9,
+            z: 24.5,
+            yaw: 0.22 + breath * 0.05,
+            pitch: -0.40,
+            roll: 0.14
+        };
+        p.earL = { pitch: 0.18, splay: 0.20 };
+        p.earR = { pitch: 0.18, splay: 0.20 };
+        // All four black limbs kicked skyward & relaxed wide open!
+        p.legFL = { x: 16.5, y: 30.0 + breath * 1.4, z: 12.5, curl: 0.45 };
+        p.legFR = { x: -16.5, y: 28.5 - breath * 0.9, z: 14.5, curl: 0.45 };
+        p.legBL = { x: 19.0, y: 24.5 + breath * 1.0, z: -15.5, curl: 0.35 };
+        p.legBR = { x: -19.0, y: 26.0 - breath * 0.8, z: -13.5, curl: 0.35 };
+        p.tail = { lift: 0.05, side: 0, curlUp: 0.05, curlSide: 0, wave: 0, phase: 0, ground: 1 };
+        p.eyes = { open: 0, lookX: 0, lookY: 0, happy: 0, dizzy: 0, phase: 0 };
+        p.mouth = { open: 0.06 + Math.max(0, breath) * 0.12 };
+        p.fx = Object.assign({}, p.fx, { zzz: 1, bamboo: 0, hearts: 0, phase: t });
+        return p;
+    }
+
     const PandaClips = {
         walk: {
             loop: true,
             pose(t) {
                 const p = clonePose(Clips.clips.walk.pose(t));
                 const w = Math.sin(t * TAU);
-                // Chubby pigeon-toed waddle sway
+                // Sturdy Meng Lan waddle with compact rear pelvis
                 p.pelvis.y = Math.max(20, p.pelvis.y - 3.5);
+                p.pelvis.z = -14.5;
                 p.chest.y = Math.max(22, p.chest.y - 3.5);
                 p.head.y -= 4.0;
                 p.pelvis.roll += w * 0.14;
@@ -542,9 +606,9 @@
                 p.legFR.x = -9.5;
                 p.legBL.x = 10.5;
                 p.legBR.x = -10.5;
-                p.earL.pitch = 0.08 + w * 0.08;
-                p.earR.pitch = 0.08 - w * 0.08;
-                p.tail.lift = 0.2;
+                p.earL.pitch = 0.06 + w * 0.07;
+                p.earR.pitch = 0.06 - w * 0.07;
+                p.tail.lift = 0.15;
                 return p;
             }
         },
@@ -554,13 +618,14 @@
                 const p = clonePose(Clips.clips.run.pose(t));
                 const b = Math.abs(Math.sin(t * TAU));
                 p.pelvis.y -= 3.0;
+                p.pelvis.z = -15.0;
                 p.chest.y -= 3.0;
                 p.head.y -= 3.5;
                 p.pelvis.roll += Math.sin(t * TAU) * 0.12;
                 p.chest.roll -= Math.sin(t * TAU) * 0.08;
-                p.earL.pitch = 0.14 + b * 0.15;
-                p.earR.pitch = 0.14 + b * 0.15;
-                p.tail.lift = 0.2;
+                p.earL.pitch = 0.12 + b * 0.14;
+                p.earR.pitch = 0.12 + b * 0.14;
+                p.tail.lift = 0.15;
                 return p;
             }
         },
@@ -569,42 +634,69 @@
             pose(t) {
                 const p = clonePose(Clips.clips.idle.pose(t));
                 const b = Math.sin(t * TAU);
-                p.pelvis.y = 24 + b * 0.8;
-                p.chest.y = 25.5 + b * 1.0;
-                p.head.y = 48.5 + b * 1.4;
-                p.earL.pitch = 0.06 + b * 0.05;
-                p.earR.pitch = 0.06 + b * 0.05;
-                p.tail.lift = 0.18;
+                p.pelvis.y = 23.5 + b * 0.8;
+                p.pelvis.z = -14.0;
+                p.chest.y = 25.0 + b * 1.0;
+                p.head.y = 47.0 + b * 1.3;
+                p.earL.pitch = 0.05 + b * 0.05;
+                p.earR.pitch = 0.05 + b * 0.05;
+                p.tail.lift = 0.12;
                 return p;
             }
         },
         sit: {
             loop: true,
+            pose: mengLanSitPose
+        },
+        lieDown: {
+            loop: false,
             pose(t) {
-                // Iconic Chengdu "花花大爷坐" hugging & munching a fresh bamboo shoot!
-                const p = clonePose(Clips.clips.sit.pose(t));
-                const chew = Math.max(0, Math.sin(t * TAU * 4));
-                const sway = Math.sin(t * TAU);
-                p.pelvis = { x: 0, y: 13.5, z: -6, roll: 0 };
-                p.chest = { x: 0, y: 31.0, z: 3.0, roll: sway * 0.045 };
+                // Smooth roll-back from bamboo-munching sit into Meng Lan's belly-up starfish snooze!
+                const u = smooth(0.0, 1.0, t);
+                const p = lerpPose(mengLanSitPose(0), mengLanSleepPose(0), u);
+                p.fx = Object.assign({}, p.fx, {
+                    bamboo: t < 0.15 ? 1 : 0,
+                    bambooPhase: t,
+                    zzz: t > 0.72 ? smooth(0.72, 1.0, t) : 0,
+                    phase: t
+                });
+                return p;
+            }
+        },
+        sleep: {
+            loop: true,
+            pose: mengLanSleepPose
+        },
+        purr360: {
+            loop: false,
+            pose(t) {
+                // Meng Lan's legendary "标准一字马" (180° gymnast splits!) with waving paws & hearts
+                const inOut = smooth(0.0, 0.22, t) * (1 - smooth(0.82, 1.0, t));
+                const wave = Math.sin(t * TAU * 3);
+                const p = clonePose(Clips.clips.sit.pose(0));
+                p.root = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, pivotY: 0, squash: 1 };
+                p.pelvis = { x: 0, y: mix(23.5, 9.0, inOut), z: mix(-14, -4, inOut), roll: 0 };
+                p.chest = { x: 0, y: mix(25, 27.5, inOut), z: mix(14, 1.5, inOut), roll: wave * 0.08 * inOut };
                 p.head = {
                     x: 0,
-                    y: 57.5 + chew * 1.4,
-                    z: 11.5,
-                    yaw: 0.28 + sway * 0.14,
-                    pitch: 0.10 + chew * 0.07,
-                    roll: sway * 0.08
+                    y: mix(47, 52.0 + Math.abs(wave) * 1.5, inOut),
+                    z: mix(23, 8.0, inOut),
+                    yaw: wave * 0.18 * inOut,
+                    pitch: -0.06 * inOut,
+                    roll: wave * 0.12 * inOut
                 };
-                p.earL = { pitch: 0.12 + chew * 0.08, splay: 0.08 };
-                p.earR = { pitch: 0.12 + chew * 0.08, splay: 0.08 };
-                p.legBL = { x: 17.5, y: 1.0, z: 12.0, curl: 0 };
-                p.legBR = { x: -17.5, y: 1.0, z: 12.0, curl: 0 };
-                p.legFL = { x: 8.2, y: 21.5 + chew * 1.4, z: 22.0, curl: 0.35 };
-                p.legFR = { x: -8.2, y: 21.5 + chew * 1.4, z: 22.0, curl: 0.35 };
-                p.tail = { lift: 0.15, side: 0, curlUp: 0.2, curlSide: 0, wave: 0, phase: 0, ground: 1 };
-                p.eyes = { open: 1, lookX: 0, lookY: 0, happy: 0.72, dizzy: 0, phase: 0 };
-                p.mouth = { open: 0.2 + chew * 0.38 };
-                p.fx = Object.assign({}, p.fx, { bamboo: 1, bambooPhase: t });
+                p.earL = { pitch: 0.12 + Math.abs(wave) * 0.14 * inOut, splay: 0.14 * inOut };
+                p.earR = { pitch: 0.12 + Math.abs(wave) * 0.14 * inOut, splay: 0.14 * inOut };
+                // Full 180° wide horizontal splits!
+                p.legBL = { x: mix(10.5, 36.0, inOut), y: mix(0, 1.0, inOut), z: mix(-14, 2.0, inOut), curl: 0 };
+                p.legBR = { x: mix(-10.5, -36.0, inOut), y: mix(0, 1.0, inOut), z: mix(-14, 2.0, inOut), curl: 0 };
+                // Raising & happily waving both front paws overhead
+                p.legFL = { x: mix(9.5, 17.0, inOut), y: mix(0, 38.0 + wave * 4.5, inOut), z: mix(17, 10.0, inOut), curl: 0.15 * inOut };
+                p.legFR = { x: mix(-9.5, -17.0, inOut), y: mix(0, 38.0 - wave * 4.5, inOut), z: mix(17, 10.0, inOut), curl: 0.15 * inOut };
+                p.tail = { lift: 0.12, side: 0, curlUp: 0.1, curlSide: 0, wave: 0, phase: 0, ground: 1 };
+                p.eyes = { open: 1, lookX: 0, lookY: 0, happy: inOut > 0.25 ? 1 : 0, dizzy: 0, phase: 0 };
+                p.mouth = { open: 0.22 * inOut };
+                p.fx = Object.assign({}, p.fx, { hearts: inOut > 0.2 ? 1 : 0, phase: t, bamboo: 0 });
                 return p;
             }
         },
@@ -617,15 +709,15 @@
                     for (const k in p[part]) p[part][k] = mix(p[part][k], sq[part][k], w);
                 }
                 p.pelvis.y -= 2.5;
-                p.pelvis.z -= 2;
+                p.pelvis.z = -16.0;
                 p.chest.y -= 1.5;
                 p.chest.z += 3.5;
                 p.head.y -= 2.5;
                 p.legFL = { x: 6.2, y: 23.0, z: 54, curl: 0 };
                 p.legFR = { x: -6.2, y: 23.0, z: 54, curl: 0 };
-                p.legBL.z = p.legBL.z * 1.15 - 6;
-                p.legBR.z = p.legBR.z * 1.15 - 6;
-                p.tail.lift = 0.2;
+                p.legBL.z = p.legBL.z * 1.15 - 5;
+                p.legBR.z = p.legBR.z * 1.15 - 5;
+                p.tail.lift = 0.14;
                 return p;
             }
         },
@@ -634,7 +726,7 @@
             pose(t) {
                 const p = clonePose(Clips.stretchAt(t, 24.65));
                 p.pelvis.y -= 2.5;
-                p.pelvis.z -= 2;
+                p.pelvis.z = -16.0;
                 p.chest.y -= 1.5;
                 p.chest.z += 3.5;
                 p.head.y -= 2.5;
@@ -642,7 +734,7 @@
                 p.legFR = { x: -6.2, y: 23.0, z: 54, curl: 0 };
                 p.legBL.z -= 4;
                 p.legBR.z -= 4;
-                p.tail.lift = 0.2;
+                p.tail.lift = 0.14;
                 return p;
             }
         }
@@ -728,7 +820,6 @@
             ctx.lineCap = 'round';
             ctx.lineJoin = 'round';
 
-            // Ground shadow
             const sx = b.x + r * 0.5;
             const sy = b.z * sinE + r * 0.1;
             ctx.fillStyle = 'rgba(0,0,0,0.03)';
@@ -757,29 +848,24 @@
             const stemY = cy + r * 0.42;
             const baseAng = dir > 0 ? 0.08 : Math.PI - 0.08;
 
-            // Sticker outline for trailing bamboo leaves & stem
             drawLeaf(stemX, stemY, baseAng - dir * (0.26 + wave), 24, 8.6, STICKER);
             drawLeaf(stemX, stemY + 1, baseAng + dir * (0.24 - wave), 19, 7.2, STICKER);
-            // Sticker outline for ball
             ctx.beginPath();
             ctx.arc(cx, cy, r + 3.4, 0, TAU);
             ctx.fillStyle = STICKER;
             ctx.fill();
 
-            // Inner trailing bamboo leaves
             drawLeaf(stemX, stemY, baseAng - dir * (0.26 + wave), 21.5, 5.8, BAMBOO_DARK);
             drawLeaf(stemX, stemY, baseAng - dir * (0.26 + wave), 19.0, 4.2, BAMBOO_LIGHT);
             drawLeaf(stemX, stemY + 1, baseAng + dir * (0.24 - wave), 16.5, 4.8, BAMBOO_DARK);
             drawLeaf(stemX, stemY + 1, baseAng + dir * (0.24 - wave), 14.5, 3.4, BAMBOO);
 
-            // Vibrant green bamboo-weave sphere
             ctx.beginPath();
             ctx.arc(cx, cy, r, 0, TAU);
             ctx.fillStyle = BAMBOO;
             ctx.fill();
             ctx.clip();
 
-            // Rotating 3D bamboo weave & node rings
             const M = b.m;
             ctx.strokeStyle = BAMBOO_DARK;
             ctx.lineWidth = Math.max(1.4, r * 0.095);
@@ -800,7 +886,6 @@
             }
             ctx.stroke();
 
-            // Crisp specular highlight arc on upper-left of the bamboo ball
             ctx.strokeStyle = 'rgba(218, 249, 194, 0.72)';
             ctx.lineWidth = 2.6;
             ctx.beginPath();

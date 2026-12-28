@@ -396,8 +396,8 @@ struct Pet {
                 hz = ultraLowPower ? 15.0 : 20.0;
             } else if (quiet >= 1.0) {
                 clip = sc.sit;
-                progress = std::fmod((quiet - 1.0) / 2.6, 1.0);
-                hz = ultraLowPower ? 10.0 : 14.0;
+                progress = std::fmod((quiet - 1.0) / 4.0, 1.0);
+                hz = ultraLowPower ? 10.0 : 12.0;
             } else if (speed > 2.5) {
                 clip = speed > 22.0 ? sc.run : sc.walk;
                 phase = std::fmod(phase + dt * (speed > 22.0 ? 2.1 : 1.25), 1.0);

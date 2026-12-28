@@ -1,0 +1,1208 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>CatCursor Native · 精灵表与骨骼调试工作台</title>
+<style>
+  :root {
+    --bg: #f4f2ee;
+    --surface: #ffffff;
+    --surface-2: #eae6de;
+    --text: #22211e;
+    --muted: #6f6a60;
+    --border: rgba(34, 33, 30, 0.10);
+    --accent: #e5a93c;
+    --accent-ink: #1f190d;
+    --stage-bg: #efefef;
+    --radius: 16px;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+  }
+  body.bg-light { --stage-bg: #efefef; }
+  body.bg-white { --stage-bg: #ffffff; }
+  body.bg-dark { --stage-bg: #252a34; }
+  body.bg-checker { --stage-bg: transparent; }
+
+  .wrap {
+    max-width: 1240px;
+    margin: 0 auto;
+    padding: 18px 20px 48px;
+  }
+
+  /* Header */
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 18px;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .brand .badge {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    background: #1b1c21;
+    color: #fff;
+    display: grid;
+    place-items: center;
+    font-size: 18px;
+  }
+  .brand h1 {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+  .brand small {
+    display: block;
+    font-size: 12px;
+    color: var(--muted);
+    font-weight: 400;
+  }
+  .toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .seg {
+    display: inline-flex;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 3px;
+    gap: 2px;
+  }
+  .pill {
+    appearance: none;
+    border: 0;
+    background: transparent;
+    color: var(--text);
+    padding: 6px 12px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background 120ms ease, color 120ms ease, transform 80ms ease;
+    white-space: nowrap;
+  }
+  .pill:hover { background: var(--surface-2); }
+  .pill.active {
+    background: var(--accent);
+    color: var(--accent-ink);
+    font-weight: 600;
+  }
+  .pill.chip {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    padding: 6px 11px;
+  }
+  .pill.chip:hover { background: var(--surface-2); }
+  .pill.chip.active {
+    background: var(--accent);
+    border-color: transparent;
+    color: var(--accent-ink);
+  }
+  .swatch {
+    width: 12px;
+    height: 12px;
+    border-radius: 999px;
+    display: inline-block;
+    vertical-align: -2px;
+    margin-right: 4px;
+    border: 1px solid rgba(0, 0, 0, 0.22);
+  }
+  .swatch.checker {
+    background-image: linear-gradient(45deg, #ccc 25%, transparent 25%),
+      linear-gradient(-45deg, #ccc 25%, transparent 25%),
+      linear-gradient(45deg, transparent 75%, #ccc 75%),
+      linear-gradient(-45deg, transparent 75%, #ccc 75%);
+    background-size: 8px 8px;
+    background-position: 0 0, 0 4px, 4px -4px, -4px 0;
+  }
+
+  /* Checker background helper */
+  .stage-surface {
+    background: var(--stage-bg);
+    transition: background 160ms ease;
+  }
+  body.bg-checker .stage-surface {
+    background-color: #dcdcdc;
+    background-image:
+      linear-gradient(45deg, #f3f3f3 25%, transparent 25%),
+      linear-gradient(-45deg, #f3f3f3 25%, transparent 25%),
+      linear-gradient(45deg, transparent 75%, #f3f3f3 75%),
+      linear-gradient(-45deg, transparent 75%, #f3f3f3 75%);
+    background-size: 20px 20px;
+    background-position: 0 0, 0 10px, 10px -10px, -10px 0;
+  }
+
+  /* Main layout */
+  .main-grid {
+    display: grid;
+    grid-template-columns: minmax(340px, 1.15fr) minmax(320px, 0.95fr);
+    gap: 18px;
+    align-items: start;
+  }
+  @media (max-width: 900px) {
+    .main-grid { grid-template-columns: 1fr; }
+  }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+  }
+
+  .stage-card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 16px;
+  }
+  .stage-meta {
+    width: 100%;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 12px;
+    color: var(--muted);
+    margin-bottom: 6px;
+  }
+  body.bg-dark .stage-card .stage-meta { color: #b8bec9; }
+  body.bg-dark .stage-card .stage-hint { color: #9ea6b5; }
+  .stage-canvas-wrap {
+    width: 100%;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    position: relative;
+  }
+  #stageCanvas {
+    width: 100%;
+    max-width: 460px;
+    height: auto;
+    aspect-ratio: 460 / 380;
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+  }
+  #stageCanvas:active { cursor: grabbing; }
+  .stage-hint {
+    font-size: 11px;
+    color: var(--muted);
+    margin-top: 2px;
+  }
+
+  /* Controls */
+  .controls-card {
+    padding: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .ctrl-title {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--muted);
+    margin-bottom: 8px;
+  }
+  .clips-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .playback-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .icon-btn {
+    appearance: none;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text);
+    width: 34px;
+    height: 34px;
+    border-radius: 999px;
+    display: grid;
+    place-items: center;
+    font-size: 14px;
+    cursor: pointer;
+    transition: background 120ms ease;
+  }
+  .icon-btn:hover { background: var(--surface-2); }
+  .frame-label {
+    font-size: 13px;
+    color: var(--muted);
+    margin-left: 4px;
+    font-variant-numeric: tabular-nums;
+  }
+  input[type="range"] {
+    width: 100%;
+    accent-color: var(--accent);
+    cursor: pointer;
+  }
+
+  .bottom-ctrl-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 14px;
+  }
+  .compass {
+    display: grid;
+    grid-template-columns: repeat(3, 34px);
+    grid-template-rows: repeat(3, 34px);
+    gap: 5px;
+  }
+  .compass button {
+    appearance: none;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text);
+    border-radius: 999px;
+    font-size: 14px;
+    cursor: pointer;
+    display: grid;
+    place-items: center;
+    transition: background 120ms ease;
+  }
+  .compass button:hover { background: var(--surface-2); }
+  .compass button.active {
+    background: var(--accent);
+    border-color: transparent;
+    color: var(--accent-ink);
+    font-weight: 700;
+  }
+  .compass .center-dot {
+    display: grid;
+    place-items: center;
+    color: var(--muted);
+    font-size: 18px;
+  }
+  .options-col {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    flex: 1;
+    min-width: 180px;
+  }
+  .toggle-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .bone-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+    font-size: 11px;
+    color: var(--muted);
+    margin-top: 2px;
+  }
+  .bone-legend span {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .bone-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 999px;
+    display: inline-block;
+  }
+
+  /* Compare 3 skins panel */
+  #comparePanel {
+    margin-top: 18px;
+    display: none;
+    padding: 14px 16px;
+  }
+  #comparePanel.open { display: block; }
+  .compare-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+  }
+  @media (max-width: 720px) {
+    .compare-grid { grid-template-columns: 1fr; }
+  }
+  .compare-cell {
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    padding: 10px;
+    text-align: center;
+  }
+  .compare-cell canvas {
+    width: 100%;
+    max-width: 240px;
+    height: auto;
+    aspect-ratio: 240 / 200;
+  }
+  .compare-cell .lbl {
+    margin-top: 4px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--muted);
+  }
+  body.bg-dark .compare-cell .lbl { color: #d0d5df; }
+
+  /* Sprite strips */
+  .strips-section {
+    margin-top: 26px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .strips-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+  }
+  .strips-header h2 {
+    margin: 0;
+    font-size: 16px;
+  }
+  .strips-header small { color: var(--muted); font-size: 12px; }
+  .strip-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 12px 14px;
+    cursor: pointer;
+    transition: border-color 140ms ease, box-shadow 140ms ease;
+  }
+  .strip-card:hover { border-color: rgba(229, 169, 60, 0.55); }
+  .strip-card.active {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px rgba(229, 169, 60, 0.25);
+  }
+  .strip-title {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    margin-bottom: 8px;
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .strip-title small {
+    color: var(--muted);
+    font-weight: 400;
+    font-size: 12px;
+  }
+  .strip-scroll {
+    overflow-x: auto;
+    border-radius: 10px;
+    padding: 4px 0;
+  }
+  .strip-scroll canvas {
+    display: block;
+    height: 76px;
+  }
+</style>
+</head>
+<body class="bg-light">
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <div class="badge">🐼</div>
+      <div>
+        <h1>CatCursor Native · 精灵表工作台</h1>
+        <small>复用 cat.js / panda_rig.js / yarn.js 实时渲染 · 与 bake.cjs 角度/姿势 1:1 对齐</small>
+      </div>
+    </div>
+    <div class="toolbar">
+      <div class="seg" role="group" aria-label="切换皮肤">
+        <button class="pill active" data-skin="panda">大熊猫 · 萌兰</button>
+        <button class="pill" data-skin="black">黑猫</button>
+        <button class="pill" data-skin="orange">橘猫</button>
+      </div>
+      <div class="seg" role="group" aria-label="切换背景">
+        <button class="pill active" data-bg="light"><span class="swatch" style="background:#efefef"></span>浅灰</button>
+        <button class="pill" data-bg="white"><span class="swatch" style="background:#fff"></span>纯白</button>
+        <button class="pill" data-bg="dark"><span class="swatch" style="background:#252a34"></span>深色</button>
+        <button class="pill" data-bg="checker"><span class="swatch checker"></span>透明</button>
+      </div>
+      <button class="pill chip" id="compareBtn">同屏对比 3 皮肤</button>
+    </div>
+  </header>
+
+  <section class="main-grid">
+    <div class="card stage-card stage-surface">
+      <div class="stage-meta">
+        <span id="stageClipInfo">walk · 16 方向 · 24 帧</span>
+        <span id="stageAngleInfo">dir 12 · yaw 270°</span>
+      </div>
+      <div class="stage-canvas-wrap">
+        <canvas id="stageCanvas" width="920" height="760"></canvas>
+      </div>
+      <div class="stage-hint">提示：左右拖动舞台或点击圆盘上的 16 个圆点切换朝向</div>
+    </div>
+
+    <div class="card controls-card">
+      <div>
+        <div class="ctrl-title">动作片段（15 组）</div>
+        <div class="clips-grid" id="clipsGrid"></div>
+      </div>
+
+      <div>
+        <div class="ctrl-title">播放与逐帧控制</div>
+        <div class="playback-row">
+          <button class="icon-btn" id="prevBtn" title="上一帧">‹</button>
+          <button class="icon-btn" id="playBtn" title="播放/暂停">❚❚</button>
+          <button class="icon-btn" id="nextBtn" title="下一帧">›</button>
+          <span class="frame-label" id="frameLabel">Frame 1 of 24</span>
+        </div>
+        <input type="range" id="frameSlider" min="0" max="23" value="0" />
+      </div>
+
+      <div class="bottom-ctrl-row">
+        <div>
+          <div class="ctrl-title">8 方向罗盘</div>
+          <div class="compass" id="compass">
+            <button data-dir="10" title="左上 (NW)">↖</button>
+            <button data-dir="8" title="正上/背 (N)">↑</button>
+            <button data-dir="6" title="右上 (NE)">↗</button>
+            <button data-dir="12" title="正左 (W)">←</button>
+            <div class="center-dot">·</div>
+            <button data-dir="4" title="正右 (E)">→</button>
+            <button data-dir="14" title="左下 (SW)">↙</button>
+            <button data-dir="0" title="正下/面 (S)">↓</button>
+            <button data-dir="2" title="右下 (SE)">↘</button>
+          </div>
+        </div>
+
+        <div class="options-col">
+          <div>
+            <div class="ctrl-title">播放倍速</div>
+            <div class="seg" role="group" aria-label="播放速度">
+              <button class="pill" data-speed="0.25">0.25x</button>
+              <button class="pill" data-speed="0.5">0.5x</button>
+              <button class="pill active" data-speed="1">1x</button>
+            </div>
+          </div>
+
+          <div class="toggle-row">
+            <button class="pill chip" id="bonesBtn">显示骨骼 (Show bones)</button>
+            <button class="pill chip" id="freeYawBtn">自由旋转单向动作</button>
+          </div>
+
+          <div class="bone-legend" id="boneLegend" style="display:none;">
+            <span><i class="bone-dot" style="background:#F1C40F"></i>脊柱/颈头</span>
+            <span><i class="bone-dot" style="background:#2ECC71"></i>耳朵/吻端</span>
+            <span><i class="bone-dot" style="background:#E74C3C"></i>前肢</span>
+            <span><i class="bone-dot" style="background:#3498DB"></i>后肢</span>
+            <span><i class="bone-dot" style="background:#9B59B6"></i>尾巴</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="card" id="comparePanel">
+    <div class="ctrl-title" style="margin-bottom:10px;">三皮肤同屏画风一致性对比（实时同步当前动作与方向）</div>
+    <div class="compare-grid">
+      <div class="compare-cell stage-surface">
+        <canvas id="cmpBlack" width="480" height="400"></canvas>
+        <div class="lbl">黑猫 (black)</div>
+      </div>
+      <div class="compare-cell stage-surface">
+        <canvas id="cmpOrange" width="480" height="400"></canvas>
+        <div class="lbl">橘猫 (orange)</div>
+      </div>
+      <div class="compare-cell stage-surface">
+        <canvas id="cmpPanda" width="480" height="400"></canvas>
+        <div class="lbl">大熊猫 · 萌兰 (panda)</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="strips-section">
+    <div class="strips-header">
+      <h2>全动作精灵条带（最多采样 16 帧）</h2>
+      <small id="stripsHint">点击任意动作行可跳转至主舞台预览</small>
+    </div>
+    <div id="stripsContainer"></div>
+  </section>
+</div>
+
+<script src="../resources/cat.js"></script>
+<script src="../resources/panda_rig.js"></script>
+<script src="../resources/yarn.js"></script>
+<script>
+(() => {
+  'use strict';
+
+  const TAU = Math.PI * 2;
+  const ELEV = CatRig.ELEVATION;
+  const SIN_E = Math.sin(ELEV);
+  const COS_E = Math.cos(ELEV);
+
+  // Mirror tools/bake.cjs clip specs exactly
+  const CLIP_SPECS = [
+    { key: 'walk',     catDirs: 16, catN: 24, pandaDirs: 16, pandaN: 24, fps: 33, catLabel: 'Walk 走',     pandaLabel: 'Walk 熊步' },
+    { key: 'run',      catDirs: 16, catN: 20, pandaDirs: 16, pandaN: 20, fps: 40, catLabel: 'Run 跑',      pandaLabel: 'Run 雪地奔' },
+    { key: 'idle',     catDirs: 16, catN: 6,  pandaDirs: 16, pandaN: 8,  fps: 4,  catLabel: 'Idle 待机',   pandaLabel: 'Idle 待机' },
+    { key: 'sit',      catDirs: 1,  catN: 18, pandaDirs: 1,  pandaN: 36, fps: 10, catLabel: 'Sit 坐姿',    pandaLabel: 'Sit 唠嗑(小鸟)' },
+    { key: 'lieDown',  catDirs: 1,  catN: 40, pandaDirs: 1,  pandaN: 36, fps: 16, catLabel: 'Lie 趴下',    pandaLabel: 'Lie 仰躺' },
+    { key: 'sleep',    catDirs: 1,  catN: 36, pandaDirs: 1,  pandaN: 36, fps: 10, catLabel: 'Sleep 蜷睡',  pandaLabel: 'Sleep 仰睡' },
+    { key: 'wake',     catDirs: 1,  catN: 26, pandaDirs: 1,  pandaN: 24, fps: 14, catLabel: 'Wake 醒来',   pandaLabel: 'Wake 起身' },
+    { key: 'purr360',  catDirs: 1,  catN: 56, pandaDirs: 1,  pandaN: 56, fps: 22, catLabel: 'Purr 咕噜转', pandaLabel: 'Splits 一字马' },
+    { key: 'pawLeft',  catDirs: 8,  catN: 15, pandaDirs: 8,  pandaN: 15, fps: 32, catLabel: 'PawL 左爪',   pandaLabel: 'PawL 左挥' },
+    { key: 'pawRight', catDirs: 8,  catN: 15, pandaDirs: 8,  pandaN: 15, fps: 32, catLabel: 'PawR 右爪',   pandaLabel: 'PawR 右挥' },
+    { key: 'pawBoth',  catDirs: 8,  catN: 18, pandaDirs: 8,  pandaN: 18, fps: 32, catLabel: 'PawB 双爪',   pandaLabel: 'PawB 双挥' },
+    { key: 'pushWalk', catDirs: 16, catN: 16, pandaDirs: 16, pandaN: 16, fps: 22, catLabel: 'Push 推毛线', pandaLabel: 'Push 推竹球' },
+    { key: 'stretch',  catDirs: 16, catN: 8,  pandaDirs: 16, pandaN: 8,  fps: 6,  catLabel: 'Hold 扶毛线', pandaLabel: 'Hold 扶竹球' },
+    { key: 'roll',     catDirs: 1,  catN: 26, pandaDirs: 1,  pandaN: 28, fps: 36, catLabel: 'Roll 打滚',   pandaLabel: 'Roll 团子翻' },
+    { key: 'spinFall', catDirs: 1,  catN: 74, pandaDirs: 1,  pandaN: 64, fps: 22, catLabel: 'Spin 转晕',   pandaLabel: 'Spin 晕倒' }
+  ];
+
+  // Mirror makePushWalkPose / makeStretchPose from tools/bake.cjs
+  function makePushWalkPose(t) {
+    const pose = CatClips.clips.walk.pose(t);
+    const sq = CatClips.stretchAt(t, 24.65);
+    for (const [part, w] of [['pelvis', 0.85], ['chest', 0.9], ['head', 0.9], ['earL', 1], ['earR', 1], ['tail', 0.9]]) {
+      for (const k in pose[part]) {
+        pose[part][k] = pose[part][k] + (sq[part][k] - pose[part][k]) * w;
+      }
+    }
+    pose.pelvis.z -= 2;
+    pose.chest.z += 3.5;
+    pose.legFL = { x: 5.8, y: 23.5, z: 54, curl: 0 };
+    pose.legFR = { x: -5.8, y: 23.5, z: 54, curl: 0 };
+    pose.legBL.z = pose.legBL.z * 1.15 - 6;
+    pose.legBR.z = pose.legBR.z * 1.15 - 6;
+    return pose;
+  }
+
+  function makeStretchPose(t) {
+    const pose = CatClips.stretchAt(t, 24.65);
+    pose.pelvis.z -= 2;
+    pose.chest.z += 3.5;
+    pose.legFL = { x: 5.8, y: 23.5, z: 54, curl: 0 };
+    pose.legFR = { x: -5.8, y: 23.5, z: 54, curl: 0 };
+    pose.legBL.z -= 4;
+    pose.legBR.z -= 4;
+    return pose;
+  }
+
+  // Exact baked yaw angles from tools/bake.cjs for dirs=1 clips
+  function getDefaultYaw(skin, key, dirIdx) {
+    const spec = CLIP_SPECS.find(c => c.key === key);
+    const dirs = skin === 'panda' ? spec.pandaDirs : spec.catDirs;
+    if (dirs > 1) return TAU * dirIdx / 16;
+    if (skin === 'panda') {
+      if (key === 'sit') return -0.25;
+      if (key === 'purr360') return -0.15;
+      if (key === 'sleep' || key === 'lieDown' || key === 'wake') return 0.0;
+      if (key === 'roll') return Math.PI / 3;
+      if (key === 'spinFall') return -0.35;
+      return -Math.PI / 4;
+    }
+    return -Math.PI / 4;
+  }
+
+  function getClipInfo(skin, key) {
+    const spec = CLIP_SPECS.find(c => c.key === key);
+    const isPanda = skin === 'panda';
+    const dirs = isPanda ? spec.pandaDirs : spec.catDirs;
+    const count = isPanda ? spec.pandaN : spec.catN;
+    const loop = isPanda ? PandaClips[key].loop : (key === 'pushWalk' ? true : CatClips.clips[key].loop);
+    return { spec, dirs, count, loop, label: isPanda ? spec.pandaLabel : spec.catLabel };
+  }
+
+  // Color-coded bone overlay for Black / Orange cat using CatRig.solve(pose) + CatRig.project
+  function drawCatBones(ctx, pose) {
+    const rig = CatRig.solve(pose);
+    const seg = (a, b, col) => {
+      const pa = CatRig.project(a);
+      const pb = CatRig.project(b);
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 1.6;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(pa.x, pa.y);
+      ctx.lineTo(pb.x, pb.y);
+      ctx.stroke();
+    };
+    const dot = (p, col) => {
+      const pp = CatRig.project(p);
+      ctx.fillStyle = col;
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.arc(pp.x, pp.y, 2.3, 0, TAU);
+      ctx.fill();
+      ctx.stroke();
+    };
+
+    ctx.save();
+    // Purple: tail chain [0..12]
+    if (rig.tail && rig.tail.length) {
+      for (let i = 0; i < rig.tail.length - 1; i++) {
+        seg(rig.tail[i], rig.tail[i + 1], '#9B59B6');
+      }
+    }
+    // Yellow: spine chain
+    seg(rig.pelvis, rig.spine, '#F1C40F');
+    seg(rig.spine, rig.chest, '#F1C40F');
+    seg(rig.chest, rig.neck, '#F1C40F');
+    seg(rig.neck, rig.head, '#F1C40F');
+    // Green: head & ears
+    if (rig.earL) {
+      seg(rig.head, rig.earL.base, '#2ECC71');
+      seg(rig.earL.base, rig.earL.tip, '#2ECC71');
+    }
+    if (rig.earR) {
+      seg(rig.head, rig.earR.base, '#2ECC71');
+      seg(rig.earR.base, rig.earR.tip, '#2ECC71');
+    }
+    // Red: front legs
+    for (const leg of [rig.legFL, rig.legFR]) {
+      seg(leg.hip, leg.knee, '#E74C3C');
+      seg(leg.knee, leg.paw, '#E74C3C');
+    }
+    // Blue: back legs
+    for (const leg of [rig.legBL, rig.legBR]) {
+      seg(leg.hip, leg.knee, '#3498DB');
+      seg(leg.knee, leg.paw, '#3498DB');
+    }
+
+    // Dots on top
+    if (rig.tail && rig.tail.length) {
+      for (let i = 0; i < rig.tail.length; i += 2) dot(rig.tail[i], '#9B59B6');
+      dot(rig.tail[rig.tail.length - 1], '#9B59B6');
+    }
+    for (const p of [rig.pelvis, rig.spine, rig.chest, rig.neck, rig.head]) dot(p, '#F1C40F');
+    if (rig.earL) { dot(rig.earL.base, '#2ECC71'); dot(rig.earL.tip, '#2ECC71'); }
+    if (rig.earR) { dot(rig.earR.base, '#2ECC71'); dot(rig.earR.tip, '#2ECC71'); }
+    for (const leg of [rig.legFL, rig.legFR]) {
+      dot(leg.hip, '#E74C3C'); dot(leg.knee, '#E74C3C'); dot(leg.paw, '#E74C3C');
+    }
+    for (const leg of [rig.legBL, rig.legBR]) {
+      dot(leg.hip, '#3498DB'); dot(leg.knee, '#3498DB'); dot(leg.paw, '#3498DB');
+    }
+    ctx.restore();
+  }
+
+  // Reusable prop instances for pushWalk/stretch preview
+  const yarnPreview = createYarn();
+  const bambooPreview = createBambooBall();
+
+  function drawProp(ctx, skin, yaw, t) {
+    const isPanda = skin === 'panda';
+    const dist = 66;
+    const wx = Math.sin(yaw) * dist;
+    const wz = Math.cos(yaw) * dist;
+    const tailDir = Math.sin(yaw) >= 0 ? -1 : 1;
+    if (isPanda) {
+      bambooPreview.bounds(-500, 1000, -500, 500, 1, true);
+      bambooPreview.carry(t * TAU * 17, 0);
+      bambooPreview.b.x = wx;
+      bambooPreview.b.z = wz;
+      bambooPreview.b.tail.forEach((p, i) => { p.x = i * 4.5 * tailDir; p.z = 6 * Math.sin(i * 0.62 + t * TAU); });
+      bambooPreview.draw(ctx, tailDir);
+    } else {
+      yarnPreview.bounds(-500, 1000, -500, 500, 1, true);
+      yarnPreview.carry(t * TAU * 17, 0, 1 / 60);
+      yarnPreview.b.x = wx;
+      yarnPreview.b.z = wz;
+      yarnPreview.b.tail.forEach((p, i) => { p.x = i * 3.4 * tailDir; p.z = 6 * Math.sin(i * 0.62 + t * TAU); });
+      yarnPreview.draw(ctx);
+    }
+  }
+
+  function renderPose(ctx, skin, key, t, yaw, opts) {
+    const isPanda = skin === 'panda';
+    const showBones = !!(opts && opts.showBones);
+    const withProp = !!(opts && opts.withProp && (key === 'pushWalk' || key === 'stretch'));
+    let pose;
+    if (isPanda) {
+      pose = PandaClips[key].pose(t);
+      pose.root.yaw += yaw;
+    } else {
+      pose = key === 'pushWalk'
+        ? makePushWalkPose(t)
+        : (key === 'stretch' ? makeStretchPose(t) : CatClips.clips[key].pose(t, yaw));
+      pose.root.yaw += yaw;
+      if (key === 'sleep') pose.fx.phase = t;
+    }
+
+    // If ball is in front of pet (z > 0), draw pet then ball; if behind (z < 0), draw ball first
+    const propInFront = Math.cos(yaw) >= -0.05;
+    if (withProp && !propInFront) drawProp(ctx, skin, yaw, t);
+
+    if (isPanda) {
+      PandaRig.draw(ctx, pose, { showBones });
+    } else {
+      CatRig.draw(ctx, pose, { coat: skin });
+      if (showBones) drawCatBones(ctx, pose);
+    }
+
+    if (withProp && propInFront) drawProp(ctx, skin, yaw, t);
+  }
+
+  // State
+  const state = {
+    skin: 'panda',
+    clip: 'walk',
+    dir: 12,          // default facing left (matching cat-cursor-xi.vercel.app/#sheet)
+    frame: 0,
+    playing: true,
+    speed: 1,
+    showBones: false,
+    freeYaw: false,
+    bg: 'light',
+    compare: false,
+    accum: 0
+  };
+
+  // DOM refs
+  const stageCanvas = document.getElementById('stageCanvas');
+  const stageCtx = stageCanvas.getContext('2d');
+  const stageClipInfo = document.getElementById('stageClipInfo');
+  const stageAngleInfo = document.getElementById('stageAngleInfo');
+  const clipsGrid = document.getElementById('clipsGrid');
+  const frameSlider = document.getElementById('frameSlider');
+  const frameLabel = document.getElementById('frameLabel');
+  const playBtn = document.getElementById('playBtn');
+  const prevBtn = document.getElementById('prevBtn');
+  const nextBtn = document.getElementById('nextBtn');
+  const bonesBtn = document.getElementById('bonesBtn');
+  const freeYawBtn = document.getElementById('freeYawBtn');
+  const boneLegend = document.getElementById('boneLegend');
+  const compareBtn = document.getElementById('compareBtn');
+  const comparePanel = document.getElementById('comparePanel');
+  const stripsContainer = document.getElementById('stripsContainer');
+
+  const cmpCtx = {
+    black: document.getElementById('cmpBlack').getContext('2d'),
+    orange: document.getElementById('cmpOrange').getContext('2d'),
+    panda: document.getElementById('cmpPanda').getContext('2d')
+  };
+
+  // Turntable geometry in logical stage coordinates (460 x 380 scaled 2x -> 920 x 760)
+  const STAGE_W = 460, STAGE_H = 380;
+  const RING_CX = 230, RING_CY = 248, RING_RX = 152, RING_RY = 46;
+
+  function dotPos(d) {
+    const a = TAU * d / 16;
+    return { x: RING_CX + Math.sin(a) * RING_RX, y: RING_CY + Math.cos(a) * RING_RY };
+  }
+
+  function activeYaw() {
+    const info = getClipInfo(state.skin, state.clip);
+    if (info.dirs > 1 || state.freeYaw) return TAU * state.dir / 16;
+    return getDefaultYaw(state.skin, state.clip, state.dir);
+  }
+
+  function buildClipButtons() {
+    clipsGrid.innerHTML = '';
+    for (const spec of CLIP_SPECS) {
+      const btn = document.createElement('button');
+      btn.className = 'pill chip' + (spec.key === state.clip ? ' active' : '');
+      btn.dataset.clip = spec.key;
+      btn.textContent = state.skin === 'panda' ? spec.pandaLabel : spec.catLabel;
+      btn.addEventListener('click', () => selectClip(spec.key));
+      clipsGrid.appendChild(btn);
+    }
+  }
+
+  function updateUI() {
+    const info = getClipInfo(state.skin, state.clip);
+    if (state.frame >= info.count) state.frame = 0;
+
+    document.querySelectorAll('[data-skin]').forEach(el => {
+      el.classList.toggle('active', el.dataset.skin === state.skin);
+    });
+    document.querySelectorAll('[data-bg]').forEach(el => {
+      el.classList.toggle('active', el.dataset.bg === state.bg);
+    });
+    document.querySelectorAll('[data-speed]').forEach(el => {
+      el.classList.toggle('active', parseFloat(el.dataset.speed) === state.speed);
+    });
+    document.querySelectorAll('[data-clip]').forEach(el => {
+      el.classList.toggle('active', el.dataset.clip === state.clip);
+      const spec = CLIP_SPECS.find(c => c.key === el.dataset.clip);
+      if (spec) el.textContent = state.skin === 'panda' ? spec.pandaLabel : spec.catLabel;
+    });
+    document.querySelectorAll('#compass button[data-dir]').forEach(el => {
+      el.classList.toggle('active', parseInt(el.dataset.dir, 10) === state.dir);
+    });
+    document.querySelectorAll('.strip-card[data-clip]').forEach(el => {
+      el.classList.toggle('active', el.dataset.clip === state.clip);
+    });
+
+    bonesBtn.classList.toggle('active', state.showBones);
+    boneLegend.style.display = state.showBones ? 'flex' : 'none';
+    freeYawBtn.classList.toggle('active', state.freeYaw);
+    compareBtn.classList.toggle('active', state.compare);
+    comparePanel.classList.toggle('open', state.compare);
+
+    playBtn.textContent = state.playing ? '❚❚' : '▶';
+    frameSlider.max = Math.max(0, info.count - 1);
+    frameSlider.value = state.frame;
+    frameLabel.textContent = `Frame ${state.frame + 1} of ${info.count}`;
+
+    const yaw = activeYaw();
+    const deg = Math.round(((yaw * 180 / Math.PI) % 360 + 360) % 360);
+    stageClipInfo.textContent = `${state.clip} · ${info.dirs} 方向 · ${info.count} 帧${info.loop ? ' (循环)' : ''}`;
+    stageAngleInfo.textContent = (info.dirs === 1 && !state.freeYaw)
+      ? `烘焙默认视角 · yaw ${deg}°`
+      : `dir ${state.dir} · yaw ${deg}°`;
+  }
+
+  function renderStage() {
+    const info = getClipInfo(state.skin, state.clip);
+    const t = info.count <= 1 ? 0 : state.frame / (info.loop ? info.count : info.count - 1);
+    const yaw = activeYaw();
+
+    stageCtx.resetTransform();
+    stageCtx.clearRect(0, 0, stageCanvas.width, stageCanvas.height);
+    stageCtx.scale(2, 2);
+
+    // Soft turntable disc
+    const isDark = state.bg === 'dark';
+    stageCtx.save();
+    stageCtx.fillStyle = isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.055)';
+    stageCtx.beginPath();
+    stageCtx.ellipse(RING_CX, RING_CY, RING_RX + 14, RING_RY + 6, 0, 0, TAU);
+    stageCtx.fill();
+
+    // 16 clickable angle dots
+    for (let d = 0; d < 16; d++) {
+      const p = dotPos(d);
+      const isCur = (info.dirs > 1 || state.freeYaw) && d === state.dir;
+      stageCtx.fillStyle = isCur ? '#E5A93C' : (isDark ? 'rgba(255,255,255,0.28)' : 'rgba(0,0,0,0.18)');
+      stageCtx.beginPath();
+      stageCtx.arc(p.x, p.y, isCur ? 5.2 : 2.8, 0, TAU);
+      stageCtx.fill();
+      if (isCur) {
+        stageCtx.strokeStyle = isDark ? '#1B1F27' : '#FFFFFF';
+        stageCtx.lineWidth = 1.6;
+        stageCtx.stroke();
+      }
+    }
+    stageCtx.restore();
+
+    // Render pet centered on turntable
+    stageCtx.save();
+    stageCtx.translate(RING_CX, RING_CY - 8);
+    stageCtx.scale(2.15, 2.15);
+    renderPose(stageCtx, state.skin, state.clip, t, yaw, {
+      showBones: state.showBones,
+      withProp: true
+    });
+    stageCtx.restore();
+
+    // Render 3-skin side-by-side comparison if open
+    if (state.compare) {
+      for (const s of ['black', 'orange', 'panda']) {
+        const g = cmpCtx[s];
+        const sInfo = getClipInfo(s, state.clip);
+        const sYaw = (sInfo.dirs > 1 || state.freeYaw) ? TAU * state.dir / 16 : getDefaultYaw(s, state.clip, state.dir);
+        g.resetTransform();
+        g.clearRect(0, 0, 480, 400);
+        g.save();
+        g.translate(240, 260);
+        g.scale(2.45, 2.45);
+        renderPose(g, s, state.clip, t, sYaw, {
+          showBones: state.showBones,
+          withProp: true
+        });
+        g.restore();
+      }
+    }
+  }
+
+  // Chunked strip rendering so switching skins feels instant
+  let stripJobId = 0;
+  function rebuildStrips() {
+    stripJobId++;
+    const myJob = stripJobId;
+    stripsContainer.innerHTML = '';
+
+    const queue = [];
+    for (const spec of CLIP_SPECS) {
+      const info = getClipInfo(state.skin, spec.key);
+      const samples = Math.min(16, info.count);
+      const card = document.createElement('div');
+      card.className = 'strip-card' + (spec.key === state.clip ? ' active' : '');
+      card.dataset.clip = spec.key;
+
+      const title = document.createElement('div');
+      title.className = 'strip-title';
+      title.innerHTML = `<span>${info.label}</span><small>${info.dirs} 方向 · 采样 ${samples} / ${info.count} 帧</small>`;
+
+      const scroll = document.createElement('div');
+      scroll.className = 'strip-scroll stage-surface';
+      const cellW = 148, cellH = 152;
+      const cvs = document.createElement('canvas');
+      cvs.width = samples * cellW;
+      cvs.height = cellH;
+      cvs.style.width = (samples * 74) + 'px';
+      cvs.style.height = '76px';
+      scroll.appendChild(cvs);
+
+      card.appendChild(title);
+      card.appendChild(scroll);
+      card.addEventListener('click', () => {
+        selectClip(spec.key);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      });
+      stripsContainer.appendChild(card);
+
+      queue.push({ cvs, spec, info, samples, cellW, cellH });
+    }
+
+    // Add Props strip at the bottom (yarn ball + bamboo ball)
+    const propCard = document.createElement('div');
+    propCard.className = 'strip-card';
+    propCard.style.cursor = 'default';
+    const propTitle = document.createElement('div');
+    propTitle.className = 'strip-title';
+    propTitle.innerHTML = `<span>道具贴纸 · 毛线球 vs 竹编球</span><small>16 帧滚动对照</small>`;
+    const propScroll = document.createElement('div');
+    propScroll.className = 'strip-scroll stage-surface';
+    const pCvs = document.createElement('canvas');
+    pCvs.width = 16 * 150;
+    pCvs.height = 152;
+    pCvs.style.width = (16 * 75) + 'px';
+    pCvs.style.height = '76px';
+    propScroll.appendChild(pCvs);
+    propCard.appendChild(propTitle);
+    propCard.appendChild(propScroll);
+    stripsContainer.appendChild(propCard);
+
+    let idx = 0;
+    function step() {
+      if (myJob !== stripJobId) return;
+      if (idx < queue.length) {
+        const item = queue[idx++];
+        const g = item.cvs.getContext('2d');
+        const yaw = (item.info.dirs > 1 || state.freeYaw)
+          ? TAU * state.dir / 16
+          : getDefaultYaw(state.skin, item.spec.key, state.dir);
+        for (let i = 0; i < item.samples; i++) {
+          const fIdx = Math.round((i / Math.max(1, item.samples - 1)) * (item.info.count - 1));
+          const t = item.info.count <= 1 ? 0 : fIdx / (item.info.loop ? item.info.count : item.info.count - 1);
+          g.save();
+          g.translate(i * item.cellW + item.cellW * 0.5, item.cellH * 0.64);
+          g.scale(0.95, 0.95);
+          renderPose(g, state.skin, item.spec.key, t, yaw, {
+            showBones: state.showBones,
+            withProp: false
+          });
+          g.restore();
+        }
+        requestAnimationFrame(step);
+      } else {
+        // Render props strip
+        const pg = pCvs.getContext('2d');
+        yarnPreview.bounds(-500, 1000, -500, 500, 1, true);
+        bambooPreview.bounds(-500, 1000, -500, 500, 1, true);
+        for (let i = 0; i < 8; i++) {
+          const f = i / 8;
+          yarnPreview.carry(yarnPreview.b.x + TAU * 17 / 8, 0, 1 / 60);
+          yarnPreview.b.x = 0;
+          yarnPreview.b.tail.forEach((p, k) => { p.x = k * 3.4; p.z = 7 * Math.sin(k * 0.62 + TAU * f); });
+          pg.save();
+          pg.translate(i * 150 + 62, 106);
+          pg.scale(1.4, 1.4);
+          yarnPreview.draw(pg);
+          pg.restore();
+
+          bambooPreview.carry(bambooPreview.b.x + TAU * 17 / 8, 0);
+          bambooPreview.b.x = 0;
+          bambooPreview.b.tail.forEach((p, k) => { p.x = k * 4.5; p.z = 7 * Math.sin(k * 0.62 + TAU * f); });
+          pg.save();
+          pg.translate((i + 8) * 150 + 62, 106);
+          pg.scale(1.4, 1.4);
+          bambooPreview.draw(pg, 1);
+          pg.restore();
+        }
+      }
+    }
+    requestAnimationFrame(step);
+  }
+
+  function selectSkin(skin) {
+    state.skin = skin;
+    state.frame = 0;
+    state.accum = 0;
+    updateUI();
+    renderStage();
+    rebuildStrips();
+  }
+
+  function selectClip(key) {
+    state.clip = key;
+    state.frame = 0;
+    state.accum = 0;
+    updateUI();
+    renderStage();
+  }
+
+  function selectDir(d) {
+    state.dir = ((d % 16) + 16) % 16;
+    updateUI();
+    renderStage();
+    rebuildStrips();
+  }
+
+  // Wire events
+  document.querySelectorAll('[data-skin]').forEach(el => {
+    el.addEventListener('click', () => selectSkin(el.dataset.skin));
+  });
+  document.querySelectorAll('[data-bg]').forEach(el => {
+    el.addEventListener('click', () => {
+      state.bg = el.dataset.bg;
+      document.body.className = 'bg-' + state.bg;
+      updateUI();
+      renderStage();
+    });
+  });
+  document.querySelectorAll('[data-speed]').forEach(el => {
+    el.addEventListener('click', () => {
+      state.speed = parseFloat(el.dataset.speed);
+      updateUI();
+    });
+  });
+  document.querySelectorAll('#compass button[data-dir]').forEach(el => {
+    el.addEventListener('click', () => selectDir(parseInt(el.dataset.dir, 10)));
+  });
+
+  playBtn.addEventListener('click', () => {
+    state.playing = !state.playing;
+    updateUI();
+  });
+  prevBtn.addEventListener('click', () => {
+    const info = getClipInfo(state.skin, state.clip);
+    state.playing = false;
+    state.frame = (state.frame - 1 + info.count) % info.count;
+    updateUI();
+    renderStage();
+  });
+  nextBtn.addEventListener('click', () => {
+    const info = getClipInfo(state.skin, state.clip);
+    state.playing = false;
+    state.frame = (state.frame + 1) % info.count;
+    updateUI();
+    renderStage();
+  });
+  frameSlider.addEventListener('input', () => {
+    state.playing = false;
+    state.frame = parseInt(frameSlider.value, 10);
+    updateUI();
+    renderStage();
+  });
+  bonesBtn.addEventListener('click', () => {
+    state.showBones = !state.showBones;
+    updateUI();
+    renderStage();
+    rebuildStrips();
+  });
+  freeYawBtn.addEventListener('click', () => {
+    state.freeYaw = !state.freeYaw;
+    updateUI();
+    renderStage();
+    rebuildStrips();
+  });
+  compareBtn.addEventListener('click', () => {
+    state.compare = !state.compare;
+    updateUI();
+    renderStage();
+  });
+
+  // Turntable click / horizontal drag rotation on stageCanvas
+  let dragging = false;
+  let dragStartX = 0;
+  let dragStartDir = 0;
+  stageCanvas.addEventListener('pointerdown', (e) => {
+    const rect = stageCanvas.getBoundingClientRect();
+    const lx = (e.clientX - rect.left) * (STAGE_W / rect.width);
+    const ly = (e.clientY - rect.top) * (STAGE_H / rect.height);
+    // Check if user clicked near one of the 16 turntable dots
+    let bestD = -1, bestDist = 18;
+    for (let d = 0; d < 16; d++) {
+      const p = dotPos(d);
+      const dist = Math.hypot(lx - p.x, ly - p.y);
+      if (dist < bestDist) { bestDist = dist; bestD = d; }
+    }
+    if (bestD >= 0) {
+      selectDir(bestD);
+      return;
+    }
+    dragging = true;
+    dragStartX = e.clientX;
+    dragStartDir = state.dir;
+    stageCanvas.setPointerCapture(e.pointerId);
+  });
+  stageCanvas.addEventListener('pointermove', (e) => {
+    if (!dragging) return;
+    const dx = e.clientX - dragStartX;
+    const step = Math.round(dx / 22);
+    const nextDir = ((dragStartDir + step) % 16 + 16) % 16;
+    if (nextDir !== state.dir) {
+      state.dir = nextDir;
+      updateUI();
+      renderStage();
+    }
+  });
+  stageCanvas.addEventListener('pointerup', () => {
+    if (dragging) {
+      dragging = false;
+      rebuildStrips();
+    }
+  });
+  stageCanvas.addEventListener('pointercancel', () => { dragging = false; });
+
+  // Main animation loop
+  let lastTs = performance.now();
+  function tick(now) {
+    const dt = Math.min(0.1, (now - lastTs) / 1000);
+    lastTs = now;
+    if (state.playing) {
+      const info = getClipInfo(state.skin, state.clip);
+      state.accum += dt * info.spec.fps * state.speed;
+      if (state.accum >= 1) {
+        const advance = Math.floor(state.accum);
+        state.accum -= advance;
+        state.frame = (state.frame + advance) % info.count;
+        frameSlider.value = state.frame;
+        frameLabel.textContent = `Frame ${state.frame + 1} of ${info.count}`;
+        renderStage();
+      }
+    }
+    requestAnimationFrame(tick);
+  }
+
+  // Init
+  buildClipButtons();
+  updateUI();
+  renderStage();
+  rebuildStrips();
+  requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>
